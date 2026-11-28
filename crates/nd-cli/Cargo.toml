@@ -1,0 +1,37 @@
+[package]
+name = "nd-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[[bin]]
+name = "nicedb-cli"
+path = "src/main.rs"
+
+[dependencies]
+nd-core = { path = "../nd-core" }
+nd-store = { path = "../nd-store" }
+nd-driver = { path = "../nd-driver" }
+nd-net = { path = "../nd-net" }
+nd-secrets = { path = "../nd-secrets" }
+nd-pack = { path = "../nd-pack" }
+tracing.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+tokio.workspace = true
+futures-util.workspace = true
+url = "2"
+percent-encoding = "2"
+csv = "1.4"
+rpassword = "7"
+zeroize = "1"
+dirs = "7"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

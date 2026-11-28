@@ -6,7 +6,7 @@
   import { presentation } from '../lib/presentation.svelte';
   import { Eye, EyeOff } from '@lucide/svelte';
   import { copyText, keys, openMenu, type MenuEntry } from '../lib/contextmenu.svelte';
-  import { insertable, isNumericType, render, tableFromSql, type Cell as Value, type CopyFormat } from '../lib/copy';
+  import { insertable, isNumericType, render, renderUpdates, tableFromSql, type Cell as Value, type CopyFormat } from '../lib/copy';
   import { clipCell, COLUMN_WINDOW_FROM, columnWindow, type GridData, type GridEdit, type SortKey } from '../lib/grid';
   import * as S from '../lib/selection';
   import { appearance } from '../lib/appearance.svelte';
@@ -44,6 +44,9 @@
     links?: ((c: number) => string | null) | undefined;
     onfollow?: ((r: number, c: number, newTab: boolean) => void) | undefined;
     cellmenu?: ((r: number, c: number) => MenuEntry[]) | undefined;
+    rowmenu?: ((r: number) => MenuEntry[]) | undefined;
+    onrowopen?: ((r: number) => void) | undefined;
+    update?: { table: string; keys: readonly number[]; original: (r: number) => readonly Value[] | undefined } | undefined;
     onedit?: ((e: { r: number; c: number; value: string; input: HTMLInputElement } | null) => void) | undefined;
     editkey?: ((e: KeyboardEvent) => boolean) | undefined;
     gridkey?: ((e: KeyboardEvent) => boolean) | undefined;
@@ -53,7 +56,7 @@
     summarize?: ((cols: SummaryColumn[]) => Promise<Stats>) | null;
     layout?: string | null;
   }
-  let { layout = null, partial = false, summarize = null, result, edit, sort = [], onsort, unsortable = null, onblocked, onfilter, extra = [], links, onfollow, cellmenu, onedit, editkey, gridkey, onfocus, dialect = null }: Props = $props();
+  let { layout = null, partial = false, summarize = null, result, edit, sort = [], onsort, unsortable = null, onblocked, onfilter, extra = [], links, onfollow, cellmenu, rowmenu, onrowopen, update, onedit, editkey, gridkey, onfocus, dialect = null }: Props = $props();
 
   let scroller: HTMLDivElement;
   let scrollTop = $state(0);
@@ -454,6 +457,10 @@
   function ondblclick(e: MouseEvent) {
     if (e.target instanceof Element && e.target.closest('.cell-input, .th-resize')) return;
     const s = spotAt(e.clientX, e.clientY);
+    if (onrowopen && (s.area === 'cell' || s.area === 'gutter')) {
+      onrowopen(s.r);
+      return;
+    }
     if (s.area === 'cell') begin(s.r, s.c);
   }
 
@@ -685,6 +692,19 @@
     await copyText(render(format, s.columns, s.rows, { table: tableFromSql(result.sql), dialect, header: format !== 'tsv' || s.rows.length === result.rows.length }));
   }
 
+  function updateText(): string {
+    if (!update || !dialect || !update.keys.length || !count) return '';
+    const axes = sel.ranges.length ? S.axes(sel) : { rows: result.rows.map((_, r) => r), cols: cols.map((_, c) => c) };
+    const rows = [];
+    for (const r of axes.rows) {
+      const original = update.original(r);
+      if (!original) return '';
+      const selected = axes.cols.filter((c) => !sel.ranges.length || S.selected(sel, r, c));
+      rows.push({ columns: selected.map(dc), values: selected.map((c) => shown(r, c)), original });
+    }
+    return renderUpdates(columns, rows, update.table, update.keys, dialect);
+  }
+
   async function copyColumn(c: number) {
     const lines: string[] = [];
     for (let r = 0; r < count; r++) lines.push(shown(r, c) ?? '');
@@ -758,6 +778,11 @@
   }
 
   function onkeydown(e: KeyboardEvent) {
+    if (e.key === 'Enter' && focus && onrowopen && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      onrowopen(focus.r);
+      return;
+    }
     if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'f') {
       e.preventDefault();
       void openFind();
@@ -846,6 +871,7 @@
       { label: m.copy_csv(), run: () => copy('csv') },
       { label: m.copy_json(), run: () => copy('json') },
       insertable(dialect) && { label: m.copy_insert(), run: () => copy('insert') },
+      !!update && { label: m.copy_update(), disabled: !updateText(), hint: update.keys.length ? undefined : m.copy_update_needs_key(), run: () => copyText(updateText()) },
     ],
   });
 
@@ -926,6 +952,7 @@
     const col = cols[s.c];
     if (!col) return openMenu(at, []);
     const n = S.count(sel);
+    const rowItems = s.area === 'cell' || s.area === 'gutter' ? rowmenu?.(s.r) ?? [] : [];
     if (s.area === 'head' || s.area === 'corner') {
       return openMenu(at, [
         { label: m.grid_select_column(), run: () => (sel = S.clickColumn(sel, s.c, bounds)) },
@@ -942,6 +969,8 @@
     }
     if (s.area === 'gutter') {
       return openMenu(at, [
+        ...rowItems,
+        rowItems.length > 0 && 'separator',
         { label: m.grid_copy(), icon: ClipboardCopy, shortcut: keys('Mod+C'), run: () => copy('tsv') },
         copyAs(),
         'separator',
@@ -955,6 +984,8 @@
     }
     const value = shown(s.r, s.c);
     openMenu(at, [
+      ...rowItems,
+      rowItems.length > 0 && 'separator',
       { label: n > 1 ? m.grid_copy_cells({ count: n }) : m.grid_copy(), icon: ClipboardCopy, shortcut: keys('Mod+C'), run: () => copy('tsv') },
       copyAs(),
       { label: m.grid_copy_column(), hint: col.name, run: () => copyColumn(s.c) },

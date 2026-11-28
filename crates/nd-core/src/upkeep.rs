@@ -116,9 +116,12 @@ impl Core {
     }
 
     fn doze(&self, id: &str, s: &Session) -> Option<SessionEvent> {
-        let removed = Self::lock(&self.sessions).ok()?.remove(id)?;
+        // Keep the transfer atomic for the CLI's live/dormant deletion check.
+        let mut sessions = Self::lock(&self.sessions).ok()?;
+        let mut dormant = Self::lock(&self.dormant).ok()?;
+        let removed = sessions.remove(id)?;
         let transaction_lost = s.tx_open();
-        Self::lock(&self.dormant).ok()?.insert(
+        dormant.insert(
             id.to_owned(),
             Dormant {
                 connection_id: removed.connection_id.clone(),

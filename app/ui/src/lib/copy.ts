@@ -5,6 +5,26 @@ import { m } from '../paraglide/messages';
 export type Cell = string | null;
 export type CopyFormat = 'tsv' | 'csv' | 'json' | 'insert';
 
+export interface UpdateRow {
+  columns: readonly number[];
+  values: readonly Cell[];
+  original: readonly Cell[];
+}
+
+export function renderUpdates(columns: readonly Column[], rows: readonly UpdateRow[], table: string, keys: readonly number[], dialect: Dialect): string {
+  if (!keys.length || !rows.length || keys.some((key) => !columns[key]) || rows.some((row) => !row.columns.length || row.columns.some((i) => !columns[i]) || keys.some((key) => row.original[key] === undefined))) return '';
+  return rows.map((row) => {
+    const set = row.columns.map((i, at) => `${quoteName(dialect, columns[i]!.name)} = ${sqlValue(dialect, row.values[at] ?? null, columns[i]!.type_name ?? null)}`);
+    const where = keys.map((i) => {
+      const value = row.original[i] ?? null;
+      const column = quoteName(dialect, columns[i]!.name);
+      return value === null ? `${column} IS NULL` : `${column} = ${sqlValue(dialect, value, columns[i]!.type_name ?? null)}`;
+    });
+    const head = dialect === 'clickhouse' ? `ALTER TABLE ${table} UPDATE` : `UPDATE ${table} SET`;
+    return `${head} ${set.join(', ')} WHERE ${where.join(' AND ')};`;
+  }).join('\n');
+}
+
 const NUMERIC = /^(int[248]?|integer|smallint|bigint|numeric|decimal|real|double precision|float[48]?|double|money|oid|serial|bigserial|number|binary_float|binary_double)\b/i;
 
 export const isNumericType = (type: string | null) => !!type && NUMERIC.test(type);

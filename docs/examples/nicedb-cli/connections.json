@@ -1,0 +1,21 @@
+[
+  {
+    "driver": "mysql",
+    "name": "商城测试库",
+    "host": "192.0.2.10",
+    "port": 53306,
+    "database": "shop",
+    "user": "test_ro",
+    "password": " EXAMPLE_PASSWORD ",
+    "environment": "staging"
+  },
+  {
+    "name": "本地 SQLite",
+    "environment": "local",
+    "target": {
+      "driver": "sqlite",
+      "path": "/absolute/path/data.sqlite",
+      "read_only": true
+    }
+  }
+]

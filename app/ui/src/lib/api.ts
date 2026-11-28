@@ -287,6 +287,10 @@ export function describe(e: CoreError): string {
       return varFault(e.detail);
     case 'model':
       return m.err_model();
+    case 'configuration_changed':
+      return m.err_configuration_changed();
+    case 'compensation':
+      return m.err_credential_recovery();
     case 'no_keyring':
       return m.err_no_keyring();
     case 'keychain_full':
@@ -305,30 +309,37 @@ type Result<T> = { status: 'ok'; data: T } | { status: 'error'; error: CoreError
 
 async function unwrap<T>(r: Promise<Result<T>>): Promise<T> {
   const res = await r;
-  if (res.status === 'error') throw new ApiError(res.error);
+  if (res.status === 'error') {
+    if (res.error.code === 'configuration_changed') await management.refresh?.().catch(() => {});
+    throw new ApiError(res.error);
+  }
   return res.data;
 }
 
+// Updated only from an atomic management snapshot, never from a separate revision read.
+export const management: { revision: number; refresh: (() => Promise<void>) | null } = { revision: 0, refresh: null };
+
 const real = {
+  managementSnapshot: () => unwrap(commands.managementSnapshot()),
   appearanceGet: () => unwrap(commands.appearanceGet()),
   appearanceSet: async (v: Appearance): Promise<void> => {
     await unwrap(commands.appearanceSet(v));
   },
   connectionsList: () => unwrap(commands.connectionsList()),
-  connectionSave: async (p: ConnectionProfile, s: Secrets, confirm: string | null = null): Promise<void> => {
-    await unwrap(commands.connectionSave(p, s, confirm));
+  connectionSave: async (p: ConnectionProfile, s: Secrets, confirm: string | null = null, revision = management.revision): Promise<void> => {
+    await unwrap(commands.connectionSave(p, s, confirm, revision));
   },
   connectionDelete: async (id: string): Promise<void> => {
-    await unwrap(commands.connectionDelete(id));
+    await unwrap(commands.connectionDelete(id, management.revision));
   },
   connectionTrash: async (id: string): Promise<void> => {
-    await unwrap(commands.connectionTrash(id));
+    await unwrap(commands.connectionTrash(id, management.revision));
   },
   connectionRestore: async (p: ConnectionProfile, confirm: string | null = null): Promise<void> => {
-    await unwrap(commands.connectionRestore(p, confirm));
+    await unwrap(commands.connectionRestore(p, confirm, management.revision));
   },
   connectionPurge: async (id: string): Promise<void> => {
-    await unwrap(commands.connectionPurge(id));
+    await unwrap(commands.connectionPurge(id, management.revision));
   },
   connectionTest: (p: ConnectionProfile, s: Secrets) => unwrap(commands.connectionTest(p, s)),
   varsPreview: (connectionId: string | null, folder: string | null, texts: string[]) => unwrap(commands.varsPreview(connectionId, folder, texts)),
@@ -442,26 +453,26 @@ const real = {
   marksSet: (value: Marks) => unwrap(commands.marksSet(value)),
   foldersList: () => unwrap(commands.foldersList()),
   folderSave: async (f: Folder): Promise<void> => {
-    await unwrap(commands.folderSave(f));
+    await unwrap(commands.folderSave(f, management.revision));
   },
   folderDelete: async (id: string): Promise<void> => {
-    await unwrap(commands.folderDelete(id));
+    await unwrap(commands.folderDelete(id, management.revision));
   },
   nodeMove: async (node: TreeNode, parent: string | null, index: number): Promise<void> => {
-    await unwrap(commands.nodeMove(node, parent, index));
+    await unwrap(commands.nodeMove(node, parent, index, management.revision));
   },
   workspacesGet: () => unwrap(commands.workspacesGet()),
-  workspaceSave: async (w: Workspace): Promise<void> => {
-    await unwrap(commands.workspaceSave(w));
+  workspaceSave: async (w: Workspace, revision = management.revision): Promise<void> => {
+    await unwrap(commands.workspaceSave(w, revision));
   },
-  workspaceDelete: async (id: string): Promise<void> => {
-    await unwrap(commands.workspaceDelete(id));
+  workspaceDelete: async (id: string, revision = management.revision): Promise<void> => {
+    await unwrap(commands.workspaceDelete(id, revision));
   },
   workspaceSessionSave: async (id: string | null, session: WorkspaceSession): Promise<void> => {
-    await unwrap(commands.workspaceSessionSave(id, session));
+    await unwrap(commands.workspaceSessionSave(id, session, management.revision));
   },
   workspaceActivate: async (id: string | null): Promise<void> => {
-    await unwrap(commands.workspaceActivate(id));
+    await unwrap(commands.workspaceActivate(id, management.revision));
   },
   packageExport: async (name: string, selection: ExportSelection, format: ExportFormat): Promise<boolean> => {
     const { save } = await import('@tauri-apps/plugin-dialog');
@@ -477,7 +488,7 @@ const real = {
     return typeof path === 'string' ? path : null;
   },
   packagePreview: (path: string, passphrase: string | null) => unwrap(commands.packagePreview(path, passphrase)),
-  packageImport: (path: string, passphrase: string | null, choices: ImportChoice[]) => unwrap(commands.packageImport(path, passphrase, choices)),
+  packageImport: (path: string, passphrase: string | null, choices: ImportChoice[], revision = management.revision) => unwrap(commands.packageImport(path, passphrase, choices, revision)),
   pickSave: async (name: string, extensions: string[], label: string): Promise<string | null> => {
     const { save } = await import('@tauri-apps/plugin-dialog');
     return (await save({ defaultPath: name, filters: [{ name: label, extensions }] })) ?? null;

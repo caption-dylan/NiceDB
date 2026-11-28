@@ -17,6 +17,7 @@ import { seedGenerate } from './generate';
 import { subjectOf } from './sqlgen';
 import { sqlEntries } from './sqlgen.svelte';
 import { openDesigner } from './design.svelte';
+import { showTableList } from './table-list.svelte';
 
 export interface MenuContext {
   connectionId: string;
@@ -49,7 +50,11 @@ export interface Actions {
   columnInfo: (n: ExNode) => void;
 }
 
-function ddlEntries(ctx: MenuContext, n: ExNode): MenuEntry[] {
+export type RelationMenuContext = Pick<MenuContext, 'connectionId' | 'dialect' | 'info' | 'schema'> & {
+  act: Pick<Actions, 'query' | 'openData' | 'er' | 'ddl' | 'copyDdl' | 'exportTable' | 'importTable' | 'tool' | 'maintain' | 'refresh' | 'toggle'>;
+};
+
+function ddlEntries(ctx: RelationMenuContext, n: ExNode): MenuEntry[] {
   const object = objectOf(n, ctx.dialect);
   const database = n.path.database ?? ctx.info?.server.database ?? '';
   if (!object) return [];
@@ -60,7 +65,7 @@ function ddlEntries(ctx: MenuContext, n: ExNode): MenuEntry[] {
   ];
 }
 
-function maintenanceEntries(ctx: MenuContext, database: string, table: { namespace: string; name: string } | null): MenuEntry[] {
+function maintenanceEntries(ctx: RelationMenuContext, database: string, table: { namespace: string; name: string } | null): MenuEntry[] {
   if (!ctx.info) return [];
   const flavor = flavorOf(sqlOf(ctx.info), ctx.info.server.product);
   return maintenanceOf(variantOfSession(ctx.info), table ? 'table' : 'database').map((action) => ({
@@ -71,12 +76,12 @@ function maintenanceEntries(ctx: MenuContext, database: string, table: { namespa
   }));
 }
 
-const capsOf = (ctx: MenuContext) => ctx.info?.caps ?? relationalCaps(ctx.dialect);
-const sqlOn = (ctx: MenuContext) => isSql(capsOf(ctx));
-const toolOn = (ctx: MenuContext, tool: Parameters<typeof hasTool>[1]) => hasTool(capsOf(ctx), tool);
+const capsOf = (ctx: RelationMenuContext) => ctx.info?.caps ?? relationalCaps(ctx.dialect);
+const sqlOn = (ctx: RelationMenuContext) => isSql(capsOf(ctx));
+const toolOn = (ctx: RelationMenuContext, tool: Parameters<typeof hasTool>[1]) => hasTool(capsOf(ctx), tool);
 
-const refresh = (ctx: MenuContext, n: ExNode): MenuEntry => ({ label: m.schema_refresh(), icon: ICON.refresh, run: () => ctx.act.refresh(n) });
-const folding = (ctx: MenuContext, n: ExNode): MenuEntry => (n.expandable ? { label: n.open ? m.ex_collapse() : m.ex_expand(), run: () => ctx.act.toggle(n) } : false);
+const refresh = (ctx: RelationMenuContext, n: ExNode): MenuEntry => ({ label: m.schema_refresh(), icon: ICON.refresh, run: () => ctx.act.refresh(n) });
+const folding = (ctx: RelationMenuContext, n: ExNode): MenuEntry => (n.expandable ? { label: n.open ? m.ex_collapse() : m.ex_expand(), run: () => ctx.act.toggle(n) } : false);
 
 export function menuOf(ctx: MenuContext, n: ExNode): MenuEntry[] {
   const p = n.path;
@@ -106,6 +111,7 @@ export function menuOf(ctx: MenuContext, n: ExNode): MenuEntry[] {
     case 'group':
       return [
         folding(ctx, n),
+        p.group === 'tables' && capsOf(ctx).words.table === 'table' && { label: m.ex_view_all_tables(), icon: ICON.openData, run: () => showTableList(ctx.connectionId, p.database ?? '') },
         p.group === 'tables' && sqlOn(ctx) && { label: m.dz_new_table(), icon: ICON.newTable, run: () => void openDesigner(ctx.connectionId, p.database ?? '', p.namespace ?? '', null) },
         refresh(ctx, n),
       ];
@@ -149,6 +155,7 @@ function databaseMenu(ctx: MenuContext, n: ExNode): MenuEntry[] {
   return [
     { label: m.ex_open_db(), icon: ICON.openDatabase, hint: m.tree_click(), run: () => ctx.act.activate(n) },
     { label: m.ex_query_here(), icon: ICON.newQuery, run: () => ctx.act.query(database, '') },
+    capsOf(ctx).words.table === 'table' && { label: m.ex_view_all_tables(), icon: ICON.openData, run: () => showTableList(ctx.connectionId, database) },
     'separator',
     toolOn(ctx, 'search') && { label: m.tool_search_dots(), icon: TOOL_ICON.search, run: () => ctx.act.tool(database, 'search') },
     toolOn(ctx, 'compare') && { label: m.tool_compare(), icon: TOOL_ICON.compare, run: () => ctx.act.tool(database, 'compare') },
@@ -166,12 +173,12 @@ function databaseMenu(ctx: MenuContext, n: ExNode): MenuEntry[] {
   ];
 }
 
-function relationIn(ctx: MenuContext, database: string, ns: string, name: string) {
+function relationIn(ctx: RelationMenuContext, database: string, ns: string, name: string) {
   const space = ctx.schema(database).data?.namespaces.find((x) => x.name === ns);
   return [...(space?.tables ?? []), ...(space?.views ?? []), ...(space?.materialized_views ?? []), ...(space?.dictionaries ?? []), ...(space?.aliases ?? []), ...(space?.data_streams ?? [])].find((r) => r.name === name) ?? null;
 }
 
-function relationMenu(ctx: MenuContext, n: ExNode): MenuEntry[] {
+export function relationMenu(ctx: RelationMenuContext, n: ExNode): MenuEntry[] {
   const p = n.path;
   const ns = p.namespace ?? '';
   const name = p.name ?? '';
@@ -198,7 +205,7 @@ function relationMenu(ctx: MenuContext, n: ExNode): MenuEntry[] {
       { label: lang === 'mql' ? m.tree_copy_command() : m.tree_copy_browse(), run: () => copyText(find) },
       caps.ddl && copyCreate,
       'separator',
-      { label: n.open ? m.tree_collapse() : m.tree_expand(), run: () => ctx.act.toggle(n) },
+      folding(ctx, n),
       refresh(ctx, n),
     ];
   }
@@ -221,7 +228,7 @@ function relationMenu(ctx: MenuContext, n: ExNode): MenuEntry[] {
     'separator',
     ...(view ? [] : maintenanceEntries(ctx, database, { namespace: ns, name })),
     'separator',
-    { label: n.open ? m.tree_collapse() : m.tree_expand(), run: () => ctx.act.toggle(n) },
+    folding(ctx, n),
     refresh(ctx, n),
   ];
 }

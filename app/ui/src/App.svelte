@@ -14,9 +14,9 @@
   import Workspace from './components/Workspace.svelte';
   import Wizard from './components/Wizard.svelte';
   import type { ConnectionProfile } from './lib/api';
-  import { connections, loadConnections, type EditMode } from './lib/connections.svelte';
+  import { connections, type EditMode } from './lib/connections.svelte';
   import { guardNativeMenu } from './lib/contextmenu.svelte';
-  import { flush, loadFolders, spaceKeys, startSpaces, watchSession } from './lib/org.svelte';
+  import { flush, spaceKeys, startSpaces, watchSession, watchManagement } from './lib/org.svelte';
   import { undoKeys } from './lib/undo.svelte';
   import { activeTab, databaseOf, reopenClosed, sessionOf, waitingAll, watchSessions, workspace } from './lib/workspace.svelte';
   import { currentBindings } from './lib/prefs.svelte';
@@ -72,7 +72,16 @@
     };
   });
 
-  void Promise.all([loadConnections(), loadFolders()]).then(startSpaces);
+  $effect(() => {
+    let gone = false;
+    let stop: (() => void) | undefined;
+    void watchManagement().then(async (unlisten) => {
+      if (gone) { unlisten(); return; }
+      stop = unlisten;
+      await startSpaces();
+    }).catch(() => {});
+    return () => { gone = true; stop?.(); };
+  });
   void update.autoCheck();
   update.beforeRestart = async () => (await settleBeforeClosing(waitingAll(), 'app')) && (await flush().catch(() => {}), true);
   $effect(() => guardNativeMenu());

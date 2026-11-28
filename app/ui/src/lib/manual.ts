@@ -243,7 +243,7 @@ export interface Context {
   settings: boolean;
   palette: boolean;
   tab: null | {
-    view: 'query' | 'data' | 'schema' | 'tools';
+    view: 'query' | 'data' | 'schema' | 'tables' | 'tools';
     language: string | null;
     dialect: string | null;
     design: boolean;
@@ -265,6 +265,7 @@ export function contextSlug(c: Context): Slug {
   if (t.language === 'partiql') return 'dynamodb';
   if (t.language === 'search') return 'elasticsearch';
   if (t.view === 'tools') return 'tools';
+  if (t.view === 'tables') return 'explorer';
   if (t.view === 'schema') return 'er-plans';
   if (t.view === 'data') return t.valuePanel ? 'value' : 'data';
   if (t.dialect === 'clickhouse') return 'clickhouse';

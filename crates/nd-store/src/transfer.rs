@@ -509,6 +509,16 @@ impl Store {
     }
 
     pub fn apply_import(&self, p: &Package, choices: &[ImportChoice]) -> Result<Applied> {
+        self.apply_import_with(p, choices, |_| Ok(()))
+    }
+
+    /// Hook runs before SQLite commit, allowing the business layer to coordinate credentials.
+    pub fn apply_import_with(
+        &self,
+        p: &Package,
+        choices: &[ImportChoice],
+        before_commit: impl FnOnce(&Applied) -> Result<()>,
+    ) -> Result<Applied> {
         let tx = self.conn.unchecked_transaction()?;
         let mut run = Importer {
             store: self,
@@ -541,6 +551,7 @@ impl Store {
         }
         let out = run.out;
         sync_groups(&tx)?;
+        before_commit(&out)?;
         tx.commit()?;
         Ok(out)
     }

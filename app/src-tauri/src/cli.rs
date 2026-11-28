@@ -67,7 +67,7 @@ pub fn usage(args: &[String]) -> Option<(i32, String)> {
 }
 
 pub fn data_dir() -> Option<std::path::PathBuf> {
-    dirs::data_dir().map(|d| d.join("app.nicedb.desktop"))
+    nd_store::data_dir()
 }
 
 pub fn open_core() -> Result<Core, String> {

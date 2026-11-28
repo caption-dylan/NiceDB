@@ -121,7 +121,7 @@ export class ResultSet {
 
 let tabSeq = 0;
 
-export type View = 'query' | 'data' | 'schema' | 'tools';
+export type View = 'query' | 'data' | 'schema' | 'tables' | 'tools';
 
 export interface TableRef {
   namespace: string;
@@ -142,6 +142,7 @@ export class Tab {
   finished = $state.raw<{ elapsed: number; cancelled: boolean } | null>(null);
   failure = $state<string | null>(null);
   erFocus = $state<string | null>(null);
+  tableSearch = $state('');
   tool = $state<ToolKind>('activity');
   dropped = $state.raw<Dropped | null>(null);
   dry = $state(false);

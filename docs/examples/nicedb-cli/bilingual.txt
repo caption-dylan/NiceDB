@@ -1,0 +1,13 @@
+数据库类型：mysql
+连接名称：商城测试库
+地址：192.0.2.10:53306/shop
+用户名：test_ro
+密码=EXAMPLE_PASSWORD
+
+Type=postgresql
+Name=Analytics
+Host=pg.example.com
+Port=5432
+Database=analytics
+Username=report_ro
+Password=EXAMPLE_PASSWORD

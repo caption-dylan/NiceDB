@@ -12,6 +12,7 @@
     { value: 'query', label: m.view_query() },
     { value: 'data', label: m.view_data() },
     { value: 'schema', label: m.view_schema() },
+    { value: 'tables', label: m.tables_view() },
     { value: 'tools', label: m.view_tools() },
   ] as const;
   const options = $derived(session ? ALL.filter((o) => viewsOf(session.info.caps).includes(o.value)) : ALL);

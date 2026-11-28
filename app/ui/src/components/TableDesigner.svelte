@@ -1,7 +1,7 @@
 <script lang="ts">
   import { EditorState } from '@codemirror/state';
   import { EditorView } from '@codemirror/view';
-  import { ArrowDown, ArrowLeft, ArrowUp, KeyRound, Plus, RotateCcw, Trash2, TriangleAlert, X } from '@lucide/svelte';
+  import { ArrowDown, ArrowLeft, ArrowUp, ClipboardCopy, KeyRound, Plus, RotateCcw, Trash2, TriangleAlert, X } from '@lucide/svelte';
   import { onDestroy } from 'svelte';
   import type { FkAction } from '../lib/bindings';
   import { addPart, argKind, canReorder, columnMark, droppedColumns, ENGINE_NAME, FK_SQL, fkActionsOf, flipPart, hasComments, hasIdentity, hasPartial, moveColumn, movePart, newColumn, noteLevel, noteText, removePart, removeColumn, renameColumn, shownRef, takenNames, togglePrimary, typeJoin, typeParts, typesOf, uniqueName, applyHint } from '../lib/design';
@@ -14,6 +14,10 @@
   import Segmented from './Segmented.svelte';
   import Select from './Select.svelte';
   import { suggest } from '../lib/suggest';
+  import { api } from '../lib/api';
+  import { copyText, openMenu } from '../lib/contextmenu.svelte';
+  import { columnAdditionDesign, scriptText, type DesignColumn } from '../lib/design';
+  import { showToast } from '../lib/toast.svelte';
 
   let { design }: { design: Design } = $props();
   const d = $derived(design.after);
@@ -31,6 +35,54 @@
   const tables = $derived([...new Set([d.name, ...(space?.tables.map((t) => t.name) ?? [])])].filter(Boolean));
   const refColumns = (table: string) => (table === d.name ? d.columns.map((c) => c.name) : (space?.tables.find((t) => t.name === table)?.columns.map((c) => c.name) ?? []));
   const dropped = $derived(droppedColumns(design.before, d));
+  let selected = $state.raw<Set<DesignColumn>>(new Set());
+  let anchor: DesignColumn | null = null;
+  let copying = $state(false);
+  const chosen = $derived(d.columns.filter((c) => selected.has(c)));
+
+  function selectColumn(c: DesignColumn, ev: MouseEvent) {
+    if (ev.shiftKey && anchor && d.columns.includes(anchor)) {
+      const from = d.columns.indexOf(anchor);
+      const to = d.columns.indexOf(c);
+      selected = new Set([...chosen, ...d.columns.slice(Math.min(from, to), Math.max(from, to) + 1)]);
+    } else {
+      const next = new Set(chosen);
+      if (next.has(c)) next.delete(c);
+      else next.add(c);
+      selected = next;
+      anchor = c;
+    }
+  }
+
+  async function copyColumnAdds() {
+    if (!chosen.length || copying) return;
+    copying = true;
+    try {
+      const { before, after } = columnAdditionDesign($state.snapshot(d), chosen.map((c) => c.name));
+      const script = await api.tableDesignScript(e, before, after);
+      const invalid = script.notes.find((n) => n.code === 'invalid' || n.code === 'trigger_blocks');
+      if (invalid) throw new Error(noteText(invalid, e));
+      if (script.rebuild || !script.statements.length) throw new Error(m.dz_copy_add_unsupported());
+      await copyText(scriptText(script.statements));
+      showToast(m.dz_copied());
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : String(error), null, 'error');
+    } finally {
+      copying = false;
+    }
+  }
+
+  function columnMenu(ev: MouseEvent, c: DesignColumn) {
+    if (!selected.has(c)) {
+      selected = new Set([c]);
+      anchor = c;
+    }
+    openMenu(ev, [
+      { label: m.dz_copy_add_columns(), icon: ClipboardCopy, disabled: copying || !d.name.trim(), run: copyColumnAdds },
+      'separator',
+      { label: m.grid_select_all(), run: () => (selected = new Set(d.columns)) },
+    ]);
+  }
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   $effect(() => {
@@ -150,6 +202,7 @@
         {#if design.section === 'columns'}
           <div class="dz-grid dz-cols" role="table" aria-label={m.dz_columns()}>
             <div class="dz-row dz-th" role="row">
+              <span role="columnheader" class="dz-center"><input type="checkbox" checked={d.columns.length > 0 && chosen.length === d.columns.length} indeterminate={chosen.length > 0 && chosen.length < d.columns.length} aria-label={m.dz_select_all_columns()} onchange={(ev) => (selected = new Set(ev.currentTarget.checked ? d.columns : []))} /></span>
               <span role="columnheader" aria-label={m.dz_order()}></span>
               <span role="columnheader" data-tip={m.dz_pk_long()}>{m.dz_pk()}</span>
               <span role="columnheader">{m.dz_name()}</span>
@@ -166,7 +219,8 @@
               {@const parts = typeParts(c.type_name)}
               {@const kind = argKind(e, parts.base)}
               {@const pk = d.primary_key.includes(c.name)}
-              <div class="dz-row {mark ?? ''}" role="row">
+              <div class="dz-row {mark ?? ''}" class:dz-selected={selected.has(c)} role="row" tabindex="0" oncontextmenu={(ev) => columnMenu(ev, c)}>
+                <span role="cell" class="dz-center"><input type="checkbox" checked={selected.has(c)} aria-label={m.dz_select_column({ name: c.name })} onclick={(ev) => selectColumn(c, ev)} /></span>
                 <span class="dz-order" role="cell">
                   <i class="dz-mark" data-tip={mark === 'new' ? m.dz_mark_new() : mark === 'changed' ? m.dz_mark_changed() : ''}></i>
                   <button class="icon-btn" type="button" aria-label={m.dz_move_up({ name: c.name })} disabled={i === 0} onclick={() => moveColumn(d, i, -1)}><ArrowUp size={12} strokeWidth={1.8} /></button>
@@ -188,6 +242,7 @@
           </div>
           <div class="dz-foot">
             <button class="btn ghost" type="button" onclick={addColumn}><Plus size={13} strokeWidth={1.8} aria-hidden="true" /> {m.dz_add_column()}</button>
+            {#if chosen.length}<span class="hint">{m.dz_selected_columns({ count: chosen.length })}</span>{/if}
             {#if !canReorder(e) && design.origin}<span class="hint">{m.dz_reorder_hint({ engine: ENGINE_NAME[e] })}</span>{/if}
           </div>
           {#if dropped.length}

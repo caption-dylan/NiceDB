@@ -1,0 +1,133 @@
+[
+  {
+    "name": "原生 postgres",
+    "environment": "staging",
+    "target": {
+      "driver": "postgres",
+      "host": "db.example.com",
+      "port": 5432,
+      "database": "shop",
+      "user": "report_ro",
+      "tls": "verify",
+      "ca_file": null,
+      "ssh": null
+    }
+  },
+  {
+    "name": "原生 sqlite",
+    "environment": "staging",
+    "target": {
+      "driver": "sqlite",
+      "path": "/absolute/path/data.sqlite",
+      "read_only": true
+    }
+  },
+  {
+    "name": "原生 duckdb",
+    "environment": "staging",
+    "target": {
+      "driver": "duckdb",
+      "path": "/absolute/path/data.duckdb",
+      "read_only": true
+    }
+  },
+  {
+    "name": "原生 mongodb",
+    "environment": "staging",
+    "target": {
+      "driver": "mongodb",
+      "host": "db.example.com",
+      "port": 27017,
+      "database": "shop",
+      "user": "report_ro",
+      "tls": "verify",
+      "ca_file": null,
+      "ssh": null,
+      "srv": false,
+      "auth_source": "admin",
+      "options": ""
+    }
+  },
+  {
+    "name": "原生 redis",
+    "environment": "staging",
+    "target": {
+      "driver": "redis",
+      "host": "db.example.com",
+      "port": 6379,
+      "database": 0,
+      "user": "report_ro",
+      "tls": "verify",
+      "ca_file": null,
+      "ssh": null,
+      "mode": {
+        "kind": "single"
+      }
+    }
+  },
+  {
+    "name": "原生 cassandra",
+    "environment": "staging",
+    "target": {
+      "driver": "cassandra",
+      "host": "db.example.com",
+      "port": 9042,
+      "database": "shop",
+      "user": "report_ro",
+      "tls": "verify",
+      "ca_file": null,
+      "ssh": null,
+      "consistency": "local_quorum",
+      "datacenter": "dc1"
+    }
+  },
+  {
+    "name": "原生 oracle",
+    "environment": "staging",
+    "target": {
+      "driver": "oracle",
+      "host": "db.example.com",
+      "port": 1521,
+      "database": "shop",
+      "user": "report_ro",
+      "tls": "verify",
+      "ca_file": null,
+      "ssh": null,
+      "sid": false,
+      "connect_string": "",
+      "role": "normal"
+    }
+  },
+  {
+    "name": "原生 libsql",
+    "environment": "staging",
+    "target": {
+      "driver": "libsql",
+      "location": "remote",
+      "url": "https://database.example.com",
+      "proxy": null
+    }
+  },
+  {
+    "name": "原生 dynamodb",
+    "environment": "staging",
+    "target": {
+      "driver": "dynamodb",
+      "region": "us-east-1",
+      "endpoint": "",
+      "profile": "company-readonly",
+      "user": ""
+    }
+  },
+  {
+    "name": "原生 odbc",
+    "environment": "staging",
+    "target": {
+      "driver": "odbc",
+      "dsn": "company-readonly",
+      "driver_path": "",
+      "connect_string": "",
+      "user": "report_ro"
+    }
+  }
+]

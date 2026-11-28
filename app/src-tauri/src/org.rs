@@ -21,19 +21,31 @@ pub fn folders_list(core: Ctx<'_>) -> Res<Vec<Folder>> {
 
 #[tauri::command]
 #[specta::specta]
-pub fn folder_save(core: Ctx<'_>, folder: Folder) -> Res<()> {
+pub async fn folder_save(core: Ctx<'_>, folder: Folder, revision: u64) -> Res<()> {
+    let _gate = core.management_gate().await;
+    core.check_external_revision(revision)?;
     core.store(|s| s.save_folder(&folder))
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn folder_delete(core: Ctx<'_>, id: String) -> Res<()> {
+pub async fn folder_delete(core: Ctx<'_>, id: String, revision: u64) -> Res<()> {
+    let _gate = core.management_gate().await;
+    core.check_external_revision(revision)?;
     core.store(|s| s.delete_folder(&id)).map(|_| ())
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn node_move(core: Ctx<'_>, node: TreeNode, parent: Option<String>, index: u32) -> Res<()> {
+pub async fn node_move(
+    core: Ctx<'_>,
+    node: TreeNode,
+    parent: Option<String>,
+    index: u32,
+    revision: u64,
+) -> Res<()> {
+    let _gate = core.management_gate().await;
+    core.check_external_revision(revision)?;
     core.store(|s| s.move_node(&node, parent.as_deref(), index as usize))
 }
 
@@ -45,7 +57,9 @@ pub fn workspaces_get(core: Ctx<'_>) -> Res<Workspaces> {
 
 #[tauri::command]
 #[specta::specta]
-pub fn workspace_save(core: Ctx<'_>, workspace: Workspace) -> Res<()> {
+pub async fn workspace_save(core: Ctx<'_>, workspace: Workspace, revision: u64) -> Res<()> {
+    let _gate = core.management_gate().await;
+    core.check_external_revision(revision)?;
     if let Some(name) = workspace
         .vars
         .keys()
@@ -66,23 +80,30 @@ pub fn workspace_save(core: Ctx<'_>, workspace: Workspace) -> Res<()> {
 
 #[tauri::command]
 #[specta::specta]
-pub fn workspace_delete(core: Ctx<'_>, id: String) -> Res<()> {
+pub async fn workspace_delete(core: Ctx<'_>, id: String, revision: u64) -> Res<()> {
+    let _gate = core.management_gate().await;
+    core.check_external_revision(revision)?;
     core.store(|s| s.delete_workspace(&id)).map(|_| ())
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn workspace_session_save(
+pub async fn workspace_session_save(
     core: Ctx<'_>,
     id: Option<String>,
     session: WorkspaceSession,
+    revision: u64,
 ) -> Res<()> {
+    let _gate = core.management_gate().await;
+    core.check_external_revision(revision)?;
     core.store(|s| s.save_session(id.as_deref(), &session))
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn workspace_activate(core: Ctx<'_>, id: Option<String>) -> Res<()> {
+pub async fn workspace_activate(core: Ctx<'_>, id: Option<String>, revision: u64) -> Res<()> {
+    let _gate = core.management_gate().await;
+    core.check_external_revision(revision)?;
     core.store(|s| s.set_active_workspace(id.as_deref()))
 }
 
@@ -94,6 +115,7 @@ pub async fn package_export(
     selection: ExportSelection,
     format: ExportFormat,
 ) -> Res<()> {
+    let _gate = core.management_gate().await;
     core.export_package(PathBuf::from(path), selection, format)
         .await
 }
@@ -105,6 +127,7 @@ pub async fn package_preview(
     path: String,
     passphrase: Option<String>,
 ) -> Res<ImportPreview> {
+    let _gate = core.management_gate().await;
     core.import_preview(PathBuf::from(path), passphrase).await
 }
 
@@ -115,7 +138,31 @@ pub async fn package_import(
     path: String,
     passphrase: Option<String>,
     choices: Vec<ImportChoice>,
+    revision: u64,
 ) -> Res<ImportOutcome> {
+    let _gate = core.management_gate().await;
+    core.check_external_revision(revision)?;
     core.import_apply(PathBuf::from(path), passphrase, choices)
         .await
+}
+
+/// Coherent UI snapshot: revision and rows are observed under the same gate.
+#[derive(serde::Serialize, specta::Type)]
+pub struct ManagementSnapshot {
+    revision: u64,
+    connections: Vec<nd_store::ConnectionProfile>,
+    folders: Vec<Folder>,
+    workspaces: Workspaces,
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn management_snapshot(core: Ctx<'_>) -> Res<ManagementSnapshot> {
+    let _gate = core.management_gate().await;
+    Ok(ManagementSnapshot {
+        revision: core.external_revision(),
+        connections: core.store(nd_store::Store::connections)?,
+        folders: core.store(nd_store::Store::folders)?,
+        workspaces: core.store(nd_store::Store::workspaces)?,
+    })
 }

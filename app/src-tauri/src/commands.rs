@@ -80,36 +80,48 @@ async fn connection_save(
     profile: ConnectionProfile,
     secrets: Secrets,
     confirm: Option<String>,
+    revision: u64,
 ) -> Res<()> {
+    let _gate = core.management_gate().await;
+    core.check_external_revision(revision)?;
     core.save_connection_confirmed(&profile, secrets, confirm.as_deref())
         .await
 }
 
 #[tauri::command]
 #[specta::specta]
-async fn connection_delete(core: Ctx<'_>, id: String) -> Res<()> {
+async fn connection_delete(core: Ctx<'_>, id: String, revision: u64) -> Res<()> {
+    let _gate = core.management_gate().await;
+    core.check_external_revision(revision)?;
     core.delete_connection(&id).await
 }
 
 #[tauri::command]
 #[specta::specta]
-fn connection_trash(core: Ctx<'_>, id: String) -> Res<()> {
+async fn connection_trash(core: Ctx<'_>, id: String, revision: u64) -> Res<()> {
+    let _gate = core.management_gate().await;
+    core.check_external_revision(revision)?;
     core.trash_connection(&id)
 }
 
 #[tauri::command]
 #[specta::specta]
-fn connection_restore(
+async fn connection_restore(
     core: Ctx<'_>,
     profile: ConnectionProfile,
     confirm: Option<String>,
+    revision: u64,
 ) -> Res<()> {
+    let _gate = core.management_gate().await;
+    core.check_external_revision(revision)?;
     core.restore_connection_confirmed(&profile, confirm.as_deref())
 }
 
 #[tauri::command]
 #[specta::specta]
-async fn connection_purge(core: Ctx<'_>, id: String) -> Res<()> {
+async fn connection_purge(core: Ctx<'_>, id: String, revision: u64) -> Res<()> {
+    let _gate = core.management_gate().await;
+    core.check_external_revision(revision)?;
     core.purge_connection(&id).await
 }
 
@@ -120,6 +132,7 @@ async fn connection_test(
     profile: ConnectionProfile,
     secrets: Secrets,
 ) -> Res<ServerInfo> {
+    let _gate = core.management_gate().await;
     core.test_connection(&profile, secrets).await
 }
 
@@ -147,6 +160,7 @@ async fn session_open(
     connection_id: String,
     database: Option<String>,
 ) -> Res<SessionInfo> {
+    let _gate = core.management_gate().await;
     core.open_session_in(&connection_id, database.as_deref())
         .await
 }
@@ -154,6 +168,7 @@ async fn session_open(
 #[tauri::command]
 #[specta::specta]
 async fn session_switch(core: Ctx<'_>, session_id: String, database: String) -> Res<SessionInfo> {
+    let _gate = core.management_gate().await;
     core.switch_database(&session_id, &database).await
 }
 
@@ -198,7 +213,8 @@ fn visibility_set(core: Ctx<'_>, connection_id: String, visibility: Visibility) 
 
 #[tauri::command]
 #[specta::specta]
-fn session_close(core: Ctx<'_>, session_id: String) -> Res<()> {
+async fn session_close(core: Ctx<'_>, session_id: String) -> Res<()> {
+    let _gate = core.management_gate().await;
     core.close_session(&session_id)
 }
 
@@ -874,6 +890,7 @@ fn commands() -> Builder<tauri::Wry> {
         crate::library::gen_profiles_get,
         crate::library::gen_profile_save,
         crate::library::gen_profile_delete,
+        crate::org::management_snapshot,
         crate::org::folders_list,
         crate::org::folder_save,
         crate::org::folder_delete,

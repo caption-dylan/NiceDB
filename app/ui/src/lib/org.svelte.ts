@@ -1,10 +1,10 @@
 import { m } from '../paraglide/messages';
-import { api, type ConnectionProfile, type Folder, type TreeNode, type Workspace, type WorkspaceSession } from './api';
+import { api, management, inTauri, type ConnectionProfile, type Folder, type TreeNode, type Workspace, type WorkspaceSession } from './api';
 import { connections, loadConnections } from './connections.svelte';
 import { inScope, scopeFolders, type Scope } from './tree';
 import { disconnect, park, parkAll, putBack, Tab, waitingAll, workspace } from './workspace.svelte';
 import { settleBeforeClosing } from './tx.svelte';
-import { record } from './undo.svelte';
+import { record, forget } from './undo.svelte';
 import { cleanWidths } from './resize';
 import { designOf, restoreDesign } from './design.svelte';
 import { savedParams, seedParams } from './params.svelte';
@@ -178,9 +178,9 @@ export async function loadSpaces() {
   return all;
 }
 
-async function saveSpace(w: Workspace) {
+async function saveSpace(w: Workspace, revision = management.revision) {
   w = $state.snapshot(w);
-  await api.workspaceSave(w);
+  await api.workspaceSave(w, revision);
   const i = spaces.list.findIndex((x) => x.id === w.id);
   spaces.list = i < 0 ? [...spaces.list, w] : spaces.list.map((x) => (x.id === w.id ? w : x));
 }
@@ -190,7 +190,7 @@ export function capture(): WorkspaceSession {
     connection_id: t.connectionId,
     title: t.title,
     text: t.text,
-    view: t.view === 'tools' ? ('query' as const) : t.view,
+    view: t.view === 'tools' || t.view === 'tables' ? ('query' as const) : t.view,
     table: t.data.info ? { namespace: t.data.info.namespace, name: t.data.info.name } : t.table,
     database: t.database,
     params: savedParams(t.id),
@@ -278,10 +278,10 @@ export async function switchSpace(id: string | null) {
   }
 }
 
-export async function createSpace(name: string, folders: string[], conns: string[], vars: Record<string, string> = {}) {
+export async function createSpace(name: string, folders: string[], conns: string[], vars: Record<string, string> = {}, revision = management.revision) {
   const w: Workspace = { id: crypto.randomUUID(), name, folders, connections: conns, session: { tabs: [], active: null, split: 0.45, history_open: false, widths: {} }, vars };
   const previous = spaces.active;
-  await saveSpace(w);
+  await saveSpace(w, revision);
   await switchSpace(w.id);
   record({
     label: m.undo_space_created({ name }),
@@ -297,21 +297,21 @@ export async function createSpace(name: string, folders: string[], conns: string
   return w;
 }
 
-async function restoreSpace(w: Workspace) {
+async function restoreSpace(w: Workspace, revision = management.revision) {
   const live = spaces.list.find((x) => x.id === w.id);
-  await saveSpace({ ...w, session: live?.session ?? w.session });
+  await saveSpace({ ...w, session: live?.session ?? w.session }, revision);
 }
 
-async function changeSpace(id: string, label: string, next: (w: Workspace) => Workspace) {
+async function changeSpace(id: string, label: string, next: (w: Workspace) => Workspace, revision = management.revision) {
   const w = spaces.list.find((x) => x.id === id);
   if (!w) return;
   const before = $state.snapshot(w);
   const after = next(before);
-  await restoreSpace(after);
+  await restoreSpace(after, revision);
   record({ label, undo: () => restoreSpace(before), redo: () => restoreSpace(after), valid: () => spaces.list.some((x) => x.id === id) });
 }
 
-export const editSpace = (id: string, patch: Partial<Pick<Workspace, 'name' | 'folders' | 'connections' | 'vars'>>) => changeSpace(id, m.undo_space_changed(), (w) => ({ ...w, ...patch }));
+export const editSpace = (id: string, patch: Partial<Pick<Workspace, 'name' | 'folders' | 'connections' | 'vars'>>, revision = management.revision) => changeSpace(id, m.undo_space_changed(), (w) => ({ ...w, ...patch }), revision);
 
 export async function duplicateSpace(id: string) {
   const w = spaces.list.find((x) => x.id === id);
@@ -322,19 +322,19 @@ export async function duplicateSpace(id: string) {
   record({ label: m.undo_space_created({ name: copy.name }), undo: () => deleteSpaceRaw(copy.id), redo: () => saveSpace(copy) });
 }
 
-async function deleteSpaceRaw(id: string) {
+async function deleteSpaceRaw(id: string, revision = management.revision) {
   if (spaces.active === id) await switchSpace(null);
-  await api.workspaceDelete(id);
+  await api.workspaceDelete(id, revision);
   spaces.list = spaces.list.filter((w) => w.id !== id);
 }
 
-export async function deleteSpace(id: string) {
+export async function deleteSpace(id: string, revision = management.revision) {
   if (spaces.active === id) await flush().catch(() => {});
   const w = spaces.list.find((x) => x.id === id);
   if (!w) return;
   const gone = $state.snapshot(w);
   const wasActive = spaces.active === id;
-  await deleteSpaceRaw(id);
+  await deleteSpaceRaw(id, revision);
   record({
     label: m.undo_space_deleted({ name: gone.name }),
     toast: true,
@@ -414,4 +414,32 @@ function isBelow(folder: string, roots: readonly string[]) {
     at = at.parent ? by.get(at.parent) : undefined;
   }
   return false;
+}
+
+let refreshQueue: Promise<void> = Promise.resolve();
+export function refreshManagement(): Promise<void> {
+  const refresh = async () => {
+    const snapshot = await api.managementSnapshot();
+    const changed = management.revision !== snapshot.revision;
+    connections.list = snapshot.connections;
+    connections.loaded = true;
+    org.folders = snapshot.folders;
+    org.loaded = true;
+    spaces.list = snapshot.workspaces.list;
+    spaces.active = snapshot.workspaces.active;
+    management.revision = snapshot.revision;
+    if (changed) forget();
+  };
+  refreshQueue = refreshQueue.then(refresh, refresh);
+  return refreshQueue;
+}
+
+export async function watchManagement(): Promise<() => void> {
+  management.refresh = refreshManagement;
+  if (!inTauri) { await refreshManagement(); return () => {}; }
+  const { listen } = await import('@tauri-apps/api/event');
+  const stop = await listen<number>('management-changed', () => { void refreshManagement().catch(() => {}); });
+  // Subscribe before snapshotting, covering changes during startup.
+  await refreshManagement();
+  return () => { management.refresh = null; stop(); };
 }

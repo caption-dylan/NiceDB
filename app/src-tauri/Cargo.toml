@@ -24,6 +24,7 @@ custom-protocol = ["tauri/custom-protocol"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+nd-cli = { path = "../../crates/nd-cli" }
 nd-store = { path = "../../crates/nd-store" }
 nd-core = { path = "../../crates/nd-core" }
 nd-pdf = { path = "../../crates/nd-pdf" }

@@ -514,7 +514,7 @@ impl Core {
         confirm: Option<&str>,
     ) -> Result<()> {
         let lowered = self.admit_environment(profile, confirm)?;
-        self.store(|s| s.save_connection(profile))?;
+        self.save_consistent(profile, secrets).await?;
         if let Some(line) = lowered {
             self.audit_as(
                 &profile.id,
@@ -534,37 +534,11 @@ impl Core {
             p.environment = profile.environment;
             p.options.clone_from(&profile.session);
         }
-        let store = self.secrets.clone();
-        let id = profile.id.clone();
-        tokio::task::spawn_blocking(move || -> Result<()> {
-            let jumps = secrets
-                .jumps
-                .into_iter()
-                .take(MAX_JUMPS)
-                .enumerate()
-                .map(|(i, v)| (JUMP_KEYS[i], v));
-            let fixed = [
-                ("password", secrets.password),
-                ("ssh", secrets.ssh),
-                ("proxy", secrets.proxy),
-                ("tls-key", secrets.tls_key),
-            ];
-            for (what, value) in fixed.into_iter().chain(jumps) {
-                match value {
-                    Some(v) if v.is_empty() => store.delete(&secret_key(&id, what))?,
-                    Some(v) => store.set(&secret_key(&id, what), &v)?,
-                    None => {}
-                }
-            }
-            Ok(())
-        })
-        .await
-        .map_err(|e| CoreError::Secrets(e.to_string()))?
+        Ok(())
     }
 
     pub async fn delete_connection(&self, id: &str) -> Result<()> {
-        self.store(|s| s.delete_connection(id))?;
-        self.wipe_secrets(id).await
+        self.delete_consistent(id).await
     }
 
     pub fn trash_connection(&self, id: &str) -> Result<()> {
@@ -669,6 +643,8 @@ impl Core {
     }
 
     pub async fn reconnect(&self, session_id: &str) -> Result<SessionInfo> {
+        // Includes background upkeep and reconnect-on-query, not only GUI commands.
+        let _management = self.management_gate().await;
         let _one = self.reconnecting.lock().await;
         let (connection_id, target, tunnel, mode, lost_tx) = match self.session(session_id) {
             Ok(s) if !s.lost.load(Ordering::Acquire) => return Ok(s.info(session_id)),

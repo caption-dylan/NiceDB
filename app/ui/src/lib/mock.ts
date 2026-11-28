@@ -321,6 +321,7 @@ const sqlRun = prm.wrap(tx.wrap(sessions.limited((req, emit) => guardRun(req, em
 
 const fk = fkMock(data.dataBrowse);
 export const mock: Api = {
+  managementSnapshot: async () => ({ revision: 0, connections: await mock.connectionsList(), folders: await mock.foldersList(), workspaces: await mock.workspacesGet() }),
   appearanceGet: async () => readAppearance(),
   appearanceSet: async (v) => {
     previewScale(v.ui_scale);

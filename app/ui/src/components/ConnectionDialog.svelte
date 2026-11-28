@@ -1,7 +1,7 @@
 <script lang="ts">
   import { ArrowDown, ArrowUp, ChevronDown, Plus, ShieldAlert, X } from '@lucide/svelte';
   import { tick, untrack } from 'svelte';
-  import { ApiError, api, inTauri, type ConnectionProfile, type Secrets } from '../lib/api';
+  import { ApiError, api, inTauri, management, type ConnectionProfile, type Secrets } from '../lib/api';
   import type { Consistency, TlsMode, TunnelError } from '../lib/bindings';
   import { connections, saveConnection } from '../lib/connections.svelte';
   import { DRIVERS, PRESETS, defaultPort, defaultTls, dialectOf, hasTls, isFlavor, isLocalHost, isNetwork, isNetworkDriver, needsTls, splitChoice, takesClientCert, type ChoiceId, type DriverId } from '../lib/drivers';
@@ -36,6 +36,7 @@
   }: { profile: ConnectionProfile | null; copy?: boolean; askDelete?: boolean; follow?: boolean; folder?: string | null; onclose: () => void } = $props();
 
   const initial = untrack(() => profile);
+  const revision = management.revision;
   const fromModel = untrack(() => follow) && initial !== null && isModel(initial);
   const editing = initial !== null && !untrack(() => copy) && !fromModel;
   const prefilled = initial !== null;
@@ -249,7 +250,7 @@
     busy = 'save';
     try {
       const saved = build();
-      if (!(await saveConnection(saved, secrets()))) return;
+      if (!(await saveConnection(saved, secrets(), revision))) return;
       if (!editing) await keepInSpace(saved);
       close();
     } catch (e) {

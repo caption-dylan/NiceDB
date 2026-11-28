@@ -35,8 +35,8 @@ export function shapeOf(caps: Capabilities): Shape {
   return { databases: caps.tree.databases, schemas: caps.tree.namespaces, groups: caps.tree.groups, server: caps.tree.server };
 }
 
-export function viewsOf(caps: Capabilities): ('query' | 'data' | 'schema' | 'tools')[] {
-  return ['query', ...(isSql(caps) || caps.results === 'keys' ? (['data'] as const) : []), ...(caps.er ? (['schema'] as const) : []), ...(caps.tools.length ? (['tools'] as const) : [])];
+export function viewsOf(caps: Capabilities): ('query' | 'data' | 'schema' | 'tables' | 'tools')[] {
+  return ['query', ...(isSql(caps) || caps.results === 'keys' ? (['data'] as const) : []), ...(caps.er ? (['schema'] as const) : []), ...(caps.words.table === 'table' ? (['tables'] as const) : []), ...(caps.tools.length ? (['tools'] as const) : [])];
 }
 
 export function browseText(caps: Capabilities, name: string, sql: () => string): string {

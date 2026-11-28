@@ -60,7 +60,7 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T> + Send + 'sta
     tokio::task::spawn_blocking(f).await.map_err(io)?
 }
 
-fn decode(bytes: &[u8], passphrase: Option<&str>) -> Result<(Package, bool)> {
+pub fn decode_package(bytes: &[u8], passphrase: Option<&str>) -> Result<(Package, bool)> {
     let (package, sealed) = if nd_pack::is_sealed(bytes) {
         let passphrase = passphrase
             .filter(|p| !p.is_empty())
@@ -92,7 +92,7 @@ impl Core {
         let passphrase = passphrase.map(Zeroizing::new);
         blocking(move || {
             let bytes = std::fs::read(&path).map_err(io)?;
-            decode(&bytes, passphrase.as_deref().map(String::as_str))
+            decode_package(&bytes, passphrase.as_deref().map(String::as_str))
         })
         .await
     }
@@ -123,14 +123,24 @@ impl Core {
             package.secrets = blocking(move || {
                 let mut out = Vec::new();
                 for id in ids {
-                    if let Some(password) = store.get(&secret_key(&id, "password"))? {
-                        out.push(PackedSecret {
-                            connection_id: id,
-                            password: Some(password),
-                            ssh: None,
-                            extra: std::collections::BTreeMap::new(),
-                        });
+                    let mut packed = PackedSecret {
+                        connection_id: id.clone(),
+                        password: None,
+                        ssh: None,
+                        extra: std::collections::BTreeMap::new(),
+                    };
+                    for name in secret_names() {
+                        if let Some(value) = store.get(&secret_key(&id, &name))? {
+                            match name.as_str() {
+                                "password" => packed.password = Some(value),
+                                "ssh" => packed.ssh = Some(value),
+                                _ => {
+                                    packed.extra.insert(name, value);
+                                }
+                            }
+                        }
                     }
+                    out.push(packed);
                 }
                 Ok(out)
             })
@@ -171,35 +181,56 @@ impl Core {
         choices: Vec<ImportChoice>,
     ) -> Result<ImportOutcome> {
         let (package, _) = self.read_package(path, passphrase).await?;
-        let applied = self.store(|s| s.apply_import(&package, &choices))?;
-        let store = self.secrets.clone();
-        let writes: Vec<(String, PackedSecret)> = package
-            .secrets
-            .iter()
-            .filter_map(|s| {
-                applied
-                    .connections
-                    .get(&s.connection_id)
-                    .map(|id| (id.clone(), s.clone()))
-            })
-            .collect();
+        self.apply_package(package, choices).await
+    }
+
+    /// Applies an already decoded immutable package, avoiding file changes between preview and apply.
+    pub async fn apply_package(
+        &self,
+        package: Package,
+        choices: Vec<ImportChoice>,
+    ) -> Result<ImportOutcome> {
+        let db = self.store.clone();
+        let secrets = self.secrets.clone();
         blocking(move || {
-            for (id, s) in &writes {
-                if let Some(p) = &s.password {
-                    store.set(&secret_key(id, "password"), p)?;
-                }
-                if let Some(p) = &s.ssh {
-                    store.set(&secret_key(id, "ssh"), p)?;
-                }
-                for (what, v) in &s.extra {
-                    if secret_names().contains(what) {
-                        store.set(&secret_key(id, what), v)?;
+            let db = db.lock().map_err(|_| CoreError::Poisoned)?;
+            let mut undo = Vec::new();
+            let mut credential_error = None;
+            let result = db.apply_import_with(&package, &choices, |applied| {
+                let mut writes = Vec::new();
+                for packed in &package.secrets {
+                    if let Some(id) = applied.connections.get(&packed.connection_id) {
+                        for (name, value) in [
+                            ("password", packed.password.as_ref()),
+                            ("ssh", packed.ssh.as_ref()),
+                        ] {
+                            if let Some(v) = value {
+                                writes.push((secret_key(id, name), Some(v.clone())));
+                            }
+                        }
+                        for (name, value) in &packed.extra {
+                            if secret_names().contains(name) {
+                                writes.push((secret_key(id, name), Some(value.clone())));
+                            }
+                        }
                     }
                 }
+                if let Err(e) =
+                    crate::management::write_secrets(secrets.as_ref(), &writes, &mut undo)
+                {
+                    credential_error = Some(e);
+                    return Err(nd_store::Error::Missing("credential write failed".into()));
+                }
+                Ok(())
+            });
+            match result {
+                Ok(applied) => Ok(applied.outcome),
+                Err(e) => {
+                    crate::management::compensate(secrets.as_ref(), &undo)?;
+                    Err(credential_error.unwrap_or_else(|| e.into()))
+                }
             }
-            Ok(())
         })
-        .await?;
-        Ok(applied.outcome)
+        .await
     }
 }

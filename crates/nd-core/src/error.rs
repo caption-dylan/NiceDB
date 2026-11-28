@@ -5,6 +5,10 @@ use serde::Serialize;
 #[derive(Debug, Clone, thiserror::Error, Serialize, specta::Type)]
 #[serde(tag = "code", content = "detail", rename_all = "snake_case")]
 pub enum CoreError {
+    #[error("configuration changed in CLI; reload before saving")]
+    ConfigurationChanged,
+    #[error("credential compensation failed; manual recovery is required")]
+    Compensation,
     #[error(transparent)]
     Driver(DriverError),
     #[error(transparent)]

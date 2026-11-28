@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Folder, KeyRound, Layers, Palette, Plug, ShieldCheck, TriangleAlert } from '@lucide/svelte';
-  import { ApiError, api, type ImportChoice, type ImportOutcome, type ImportPreview } from '../lib/api';
+  import { ApiError, api, management, type ImportChoice, type ImportOutcome, type ImportPreview } from '../lib/api';
   import { loadAppearance } from '../lib/appearance.svelte';
   import type { ImportItem_Serialize as Item, ItemKind, Resolution } from '../lib/bindings';
   import { connections } from '../lib/connections.svelte';
@@ -14,6 +14,7 @@
   let { onclose }: { onclose: () => void } = $props();
 
   type Step = 'pick' | 'passphrase' | 'preview' | 'done';
+  let previewRevision = management.revision;
   let step = $state<Step>('pick');
   let path = $state<string | null>(null);
   let passphrase = $state('');
@@ -56,6 +57,7 @@
     busy = true;
     failure = null;
     try {
+      previewRevision = management.revision;
       preview = await api.packagePreview(path, pass);
       choices = Object.fromEntries(preview.items.filter((i) => i.conflict).map((i) => [key(i), defaultFor(i)]));
       step = 'preview';
@@ -74,11 +76,12 @@
 
   async function apply() {
     if (!path || !preview) return;
+    if (previewRevision !== management.revision) { failure = m.err_configuration_changed(); return; }
     busy = true;
     failure = null;
     try {
       const list: ImportChoice[] = preview.items.filter((i) => i.conflict).map((i) => ({ kind: i.kind, id: i.id, resolution: choices[key(i)] ?? defaultFor(i) }));
-      outcome = await api.packageImport(path, preview.sealed ? passphrase : null, list);
+      outcome = await api.packageImport(path, preview.sealed ? passphrase : null, list, previewRevision);
       passphrase = '';
       step = 'done';
       await Promise.all([reloadTree(), loadSpaces()]);

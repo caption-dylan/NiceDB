@@ -1,0 +1,40 @@
+{
+  "name": "商城 SSH TLS",
+  "environment": "staging",
+  "target": {
+    "driver": "mysql",
+    "host": "192.0.2.10",
+    "port": 3306,
+    "database": "shop",
+    "user": "test_ro",
+    "tls": "verify",
+    "ca_file": "/absolute/path/ca.pem",
+    "client_cert": {
+      "cert": "/absolute/path/client.pem",
+      "key": "/absolute/path/client-key.pem"
+    },
+    "ssh": {
+      "host": "bastion.example.com",
+      "port": 22,
+      "user": "ssh_user",
+      "auth": {
+        "method": "key",
+        "path": "/absolute/path/id_ed25519"
+      },
+      "jumps": []
+    },
+    "proxy": {
+      "kind": "socks5",
+      "host": "127.0.0.1",
+      "port": 1080,
+      "user": "proxy_user"
+    }
+  },
+  "secrets": {
+    "password": "EXAMPLE_DATABASE_PASSWORD",
+    "ssh": "EXAMPLE_SSH_KEY_PASSPHRASE",
+    "proxy": "EXAMPLE_PROXY_PASSWORD",
+    "tls_key": "EXAMPLE_TLS_KEY_PASSPHRASE",
+    "jumps": []
+  }
+}

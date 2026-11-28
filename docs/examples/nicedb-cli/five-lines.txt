@@ -1,0 +1,11 @@
+mysql
+商城测试库
+192.0.2.10:53306/shop
+test_ro
+EXAMPLE_PASSWORD
+
+postgres
+分析库
+[2001:db8::10]:5432/analytics
+report_ro
+EXAMPLE_PASSWORD

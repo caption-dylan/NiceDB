@@ -123,6 +123,12 @@ If you use NiceDB, or plan to use it, against production databases, **please be 
 
 Binaries are not code-signed yet, so SmartScreen and Gatekeeper will ask once before the first start.
 
+## Connection management CLI (fork)
+
+This fork includes the independent `nicedb-cli` binary for local connection management and script automation. It shares the desktop configuration store and system Keychain. On macOS/Linux, the updated desktop app and CLI can run together through private local IPC; the desktop remains the single configuration owner and refreshes after CLI changes. Older desktop builds and Windows retain exclusive-access protection.
+
+Build with `cargo build --release --locked -p nd-cli`, or use `./scripts/install-cli.sh`. See the [complete CLI manual](docs/nicedb-cli.md), [input templates](docs/examples/nicedb-cli/README.md), [validation record](docs/nicedb-cli-validation.md), and [source analysis and core changes](docs/nicedb-cli-source-analysis.md).
+
 ## Build from source
 
 You need:

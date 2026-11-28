@@ -5,6 +5,16 @@ import { flavorOf } from './tools';
 
 export type { DesignColumn, DesignEngine, DesignIndex, DesignNote, TableDesign };
 
+export function columnAdditionDesign(table: TableDesign, names: readonly string[]): { before: TableDesign; after: TableDesign } {
+  const wanted = new Set(names);
+  const before: TableDesign = {
+    namespace: table.namespace, name: table.name, comment: null, columns: [],
+    primary_key: [], pk_name: null, indexes: [], foreign_keys: [], checks: [], triggers: [],
+  };
+  const columns = table.columns.filter((c) => wanted.has(c.name)).map((c) => ({ ...c, origin: null, default_name: null }));
+  return { before, after: { ...before, columns } };
+}
+
 export type ArgKind = 'none' | 'length' | 'precision';
 
 const CATALOG: Record<DesignEngine, [string, ArgKind][]> = {

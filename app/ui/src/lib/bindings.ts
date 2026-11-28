@@ -7,12 +7,13 @@ export const commands = {
 	appearanceSet: (value: Appearance_Deserialize) => typedError<null, CoreError_Serialize>(__TAURI_INVOKE("appearance_set", { value })),
 	erLayoutGet: (connectionId: string, database: string) => typedError<ErLayout | null, CoreError_Serialize>(__TAURI_INVOKE("er_layout_get", { connectionId, database })),
 	erLayoutSet: (connectionId: string, database: string, layout: ErLayout) => typedError<null, CoreError_Serialize>(__TAURI_INVOKE("er_layout_set", { connectionId, database, layout })),
+	managementSnapshot: () => typedError<ManagementSnapshot, CoreError_Serialize>(__TAURI_INVOKE("management_snapshot")),
 	connectionsList: () => typedError<ConnectionProfile_Serialize[], CoreError_Serialize>(__TAURI_INVOKE("connections_list")),
-	connectionSave: (profile: ConnectionProfile_Deserialize, secrets: Secrets_Deserialize, confirm: string | null) => typedError<null, CoreError_Serialize>(__TAURI_INVOKE("connection_save", { profile, secrets, confirm })),
-	connectionDelete: (id: string) => typedError<null, CoreError_Serialize>(__TAURI_INVOKE("connection_delete", { id })),
-	connectionTrash: (id: string) => typedError<null, CoreError_Serialize>(__TAURI_INVOKE("connection_trash", { id })),
-	connectionRestore: (profile: ConnectionProfile_Deserialize, confirm: string | null) => typedError<null, CoreError_Serialize>(__TAURI_INVOKE("connection_restore", { profile, confirm })),
-	connectionPurge: (id: string) => typedError<null, CoreError_Serialize>(__TAURI_INVOKE("connection_purge", { id })),
+	connectionSave: (profile: ConnectionProfile_Deserialize, secrets: Secrets_Deserialize, confirm: string | null, revision: number) => typedError<null, CoreError_Serialize>(__TAURI_INVOKE("connection_save", { profile, secrets, confirm, revision })),
+	connectionDelete: (id: string, revision: number) => typedError<null, CoreError_Serialize>(__TAURI_INVOKE("connection_delete", { id, revision })),
+	connectionTrash: (id: string, revision: number) => typedError<null, CoreError_Serialize>(__TAURI_INVOKE("connection_trash", { id, revision })),
+	connectionRestore: (profile: ConnectionProfile_Deserialize, confirm: string | null, revision: number) => typedError<null, CoreError_Serialize>(__TAURI_INVOKE("connection_restore", { profile, confirm, revision })),
+	connectionPurge: (id: string, revision: number) => typedError<null, CoreError_Serialize>(__TAURI_INVOKE("connection_purge", { id, revision })),
 	connectionTest: (profile: ConnectionProfile_Deserialize, secrets: Secrets_Deserialize) => typedError<ServerInfo, CoreError_Serialize>(__TAURI_INVOKE("connection_test", { profile, secrets })),
 	varsPreview: (connectionId: string | null, folder: string | null, texts: string[]) => typedError<VarPreview[], CoreError_Serialize>(__TAURI_INVOKE("vars_preview", { connectionId, folder, texts })),
 	hostKeyTrust: (host: string, port: number, key: string) => typedError<null, CoreError_Serialize>(__TAURI_INVOKE("host_key_trust", { host, port, key })),
@@ -85,17 +86,17 @@ export const commands = {
 	genProfileSave: (profile: GenSaved_Deserialize) => typedError<GenProfiles_Serialize, CoreError_Serialize>(__TAURI_INVOKE("gen_profile_save", { profile })),
 	genProfileDelete: (id: string) => typedError<GenProfiles_Serialize, CoreError_Serialize>(__TAURI_INVOKE("gen_profile_delete", { id })),
 	foldersList: () => typedError<Folder_Serialize[], CoreError_Serialize>(__TAURI_INVOKE("folders_list")),
-	folderSave: (folder: Folder_Deserialize) => typedError<null, CoreError_Serialize>(__TAURI_INVOKE("folder_save", { folder })),
-	folderDelete: (id: string) => typedError<null, CoreError_Serialize>(__TAURI_INVOKE("folder_delete", { id })),
-	nodeMove: (node: TreeNode, parent: string | null, index: number) => typedError<null, CoreError_Serialize>(__TAURI_INVOKE("node_move", { node, parent, index })),
+	folderSave: (folder: Folder_Deserialize, revision: number) => typedError<null, CoreError_Serialize>(__TAURI_INVOKE("folder_save", { folder, revision })),
+	folderDelete: (id: string, revision: number) => typedError<null, CoreError_Serialize>(__TAURI_INVOKE("folder_delete", { id, revision })),
+	nodeMove: (node: TreeNode, parent: string | null, index: number, revision: number) => typedError<null, CoreError_Serialize>(__TAURI_INVOKE("node_move", { node, parent, index, revision })),
 	workspacesGet: () => typedError<Workspaces_Serialize, CoreError_Serialize>(__TAURI_INVOKE("workspaces_get")),
-	workspaceSave: (workspace: Workspace_Deserialize) => typedError<null, CoreError_Serialize>(__TAURI_INVOKE("workspace_save", { workspace })),
-	workspaceDelete: (id: string) => typedError<null, CoreError_Serialize>(__TAURI_INVOKE("workspace_delete", { id })),
-	workspaceSessionSave: (id: string | null, session: WorkspaceSession_Deserialize) => typedError<null, CoreError_Serialize>(__TAURI_INVOKE("workspace_session_save", { id, session })),
-	workspaceActivate: (id: string | null) => typedError<null, CoreError_Serialize>(__TAURI_INVOKE("workspace_activate", { id })),
+	workspaceSave: (workspace: Workspace_Deserialize, revision: number) => typedError<null, CoreError_Serialize>(__TAURI_INVOKE("workspace_save", { workspace, revision })),
+	workspaceDelete: (id: string, revision: number) => typedError<null, CoreError_Serialize>(__TAURI_INVOKE("workspace_delete", { id, revision })),
+	workspaceSessionSave: (id: string | null, session: WorkspaceSession_Deserialize, revision: number) => typedError<null, CoreError_Serialize>(__TAURI_INVOKE("workspace_session_save", { id, session, revision })),
+	workspaceActivate: (id: string | null, revision: number) => typedError<null, CoreError_Serialize>(__TAURI_INVOKE("workspace_activate", { id, revision })),
 	packageExport: (path: string, selection: ExportSelection, format: ExportFormat) => typedError<null, CoreError_Serialize>(__TAURI_INVOKE("package_export", { path, selection, format })),
 	packagePreview: (path: string, passphrase: string | null) => typedError<ImportPreview_Serialize, CoreError_Serialize>(__TAURI_INVOKE("package_preview", { path, passphrase })),
-	packageImport: (path: string, passphrase: string | null, choices: ImportChoice[]) => typedError<ImportOutcome, CoreError_Serialize>(__TAURI_INVOKE("package_import", { path, passphrase, choices })),
+	packageImport: (path: string, passphrase: string | null, choices: ImportChoice[], revision: number) => typedError<ImportOutcome, CoreError_Serialize>(__TAURI_INVOKE("package_import", { path, passphrase, choices, revision })),
 	dataExport: (request: DataExport_Deserialize, events: Channel<Progress_Deserialize>) => typedError<DataExported, CoreError_Serialize>(__TAURI_INVOKE("data_export", { request, events })),
 	dataImportSample: (sessionId: string, source: DataImportSource_Deserialize) => typedError<DataImportSample, CoreError_Serialize>(__TAURI_INVOKE("data_import_sample", { sessionId, source })),
 	dataImport: (request: DataImport_Deserialize, events: Channel<Progress_Deserialize>) => typedError<DataImported, CoreError_Serialize>(__TAURI_INVOKE("data_import", { request, events })),
@@ -662,12 +663,12 @@ export type Consistency = "any" | "one" | "two" | "three" | "quorum" | "all" | "
 
 export type CoreError = CoreError_Serialize | CoreError_Deserialize;
 
-export type CoreError_Deserialize = { code: "driver"; detail: DriverError_Deserialize } | { code: "tunnel"; detail: TunnelError } | { code: "secrets"; detail: string } | { code: "no_keyring" } | { code: "keychain_full" } | { code: "store"; detail: string } | { code: "not_found"; detail: string } | { code: "single_database" } | { code: "busy" } | { code: "read_only" } | { code: "needs_confirmation" } | { code: "name_mismatch" } | { code: "risky"; detail: RiskFound_Deserialize[] } | { code: "transaction_open" } | { code: "transaction_failed" } | { code: "not_dry_runnable"; detail: {
+export type CoreError_Deserialize = { code: "configuration_changed" } | { code: "compensation" } | { code: "driver"; detail: DriverError_Deserialize } | { code: "tunnel"; detail: TunnelError } | { code: "secrets"; detail: string } | { code: "no_keyring" } | { code: "keychain_full" } | { code: "store"; detail: string } | { code: "not_found"; detail: string } | { code: "single_database" } | { code: "busy" } | { code: "read_only" } | { code: "needs_confirmation" } | { code: "name_mismatch" } | { code: "risky"; detail: RiskFound_Deserialize[] } | { code: "transaction_open" } | { code: "transaction_failed" } | { code: "not_dry_runnable"; detail: {
 	index: number,
 	sql: string,
 } } | { code: "no_key" } | { code: "invalid_value"; detail: string } | { code: "plan_unavailable" } | { code: "unsortable"; detail: Unsortable } | { code: "package"; detail: PackageFault } | { code: "io"; detail: string } | { code: "tool"; detail: ToolFault } | { code: "init"; detail: InitFailure_Deserialize } | { code: "param"; detail: ParamError } | { code: "variable"; detail: VarError } | { code: "model" } | { code: "not_sql" } | { code: "poisoned" };
 
-export type CoreError_Serialize = { code: "driver"; detail: DriverError_Serialize } | { code: "tunnel"; detail: TunnelError } | { code: "secrets"; detail: string } | { code: "no_keyring" } | { code: "keychain_full" } | { code: "store"; detail: string } | { code: "not_found"; detail: string } | { code: "single_database" } | { code: "busy" } | { code: "read_only" } | { code: "needs_confirmation" } | { code: "name_mismatch" } | { code: "risky"; detail: RiskFound_Serialize[] } | { code: "transaction_open" } | { code: "transaction_failed" } | { code: "not_dry_runnable"; detail: {
+export type CoreError_Serialize = { code: "configuration_changed" } | { code: "compensation" } | { code: "driver"; detail: DriverError_Serialize } | { code: "tunnel"; detail: TunnelError } | { code: "secrets"; detail: string } | { code: "no_keyring" } | { code: "keychain_full" } | { code: "store"; detail: string } | { code: "not_found"; detail: string } | { code: "single_database" } | { code: "busy" } | { code: "read_only" } | { code: "needs_confirmation" } | { code: "name_mismatch" } | { code: "risky"; detail: RiskFound_Serialize[] } | { code: "transaction_open" } | { code: "transaction_failed" } | { code: "not_dry_runnable"; detail: {
 	index: number,
 	sql: string,
 } } | { code: "no_key" } | { code: "invalid_value"; detail: string } | { code: "plan_unavailable" } | { code: "unsortable"; detail: Unsortable } | { code: "package"; detail: PackageFault } | { code: "io"; detail: string } | { code: "tool"; detail: ToolFault } | { code: "init"; detail: InitFailure_Serialize } | { code: "param"; detail: ParamError } | { code: "variable"; detail: VarError } | { code: "model" } | { code: "not_sql" } | { code: "poisoned" };
@@ -4255,3 +4256,5 @@ async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; dat
     }
 }
 
+
+export type ManagementSnapshot = { revision: number; connections: ConnectionProfile_Serialize[]; folders: Folder_Serialize[]; workspaces: Workspaces_Serialize };

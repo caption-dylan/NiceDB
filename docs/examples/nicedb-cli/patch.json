@@ -1,0 +1,9 @@
+{
+  "name": "商城只读库",
+  "target": {
+    "host": "192.0.2.20"
+  },
+  "session": {
+    "keepalive_secs": 30
+  }
+}

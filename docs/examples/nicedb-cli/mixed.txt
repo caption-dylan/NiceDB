@@ -1,0 +1,13 @@
+mysql
+商城测试库
+192.0.2.10:53306/shop
+test_ro
+EXAMPLE_PASSWORD
+---
+postgresql://report_ro:EXAMPLE_PASSWORD@pg.example.com:5432/analytics
+---
+类型：redis
+名称：缓存
+地址：cache.example.com:6379/0
+用户：default
+密码=EXAMPLE_PASSWORD

@@ -4552,6 +4552,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "nd-cli"
+version = "0.3.3"
+dependencies = [
+ "csv",
+ "dirs",
+ "futures-util",
+ "nd-core",
+ "nd-driver",
+ "nd-net",
+ "nd-pack",
+ "nd-secrets",
+ "nd-store",
+ "percent-encoding",
+ "rpassword",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "url",
+ "uuid",
+ "zeroize",
+]
+
+[[package]]
 name = "nd-core"
 version = "0.3.3"
 dependencies = [
@@ -4948,6 +4973,7 @@ dependencies = [
 name = "nd-store"
 version = "0.3.3"
 dependencies = [
+ "dirs",
  "nd-driver",
  "nd-gen",
  "nd-sql",
@@ -5019,6 +5045,7 @@ dependencies = [
  "csv",
  "dirs",
  "minisign-verify",
+ "nd-cli",
  "nd-core",
  "nd-driver",
  "nd-net",

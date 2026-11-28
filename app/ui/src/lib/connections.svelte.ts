@@ -1,5 +1,5 @@
 import { m } from '../paraglide/messages';
-import { api, ApiError, type ConnectionProfile, type Secrets } from './api';
+import { api, ApiError, management, type ConnectionProfile, type Secrets } from './api';
 import { askConfirm } from './guard.svelte';
 import { record } from './undo.svelte';
 
@@ -16,9 +16,9 @@ const keep: Secrets = { password: null, ssh: null };
 
 const ENV_LABEL = { local: m.env_local, development: m.env_development, staging: m.env_staging, production: m.env_production };
 
-async function saveThroughGate(profile: ConnectionProfile, secrets: Secrets, name: string): Promise<boolean> {
+async function saveThroughGate(profile: ConnectionProfile, secrets: Secrets, name: string, revision: number): Promise<boolean> {
   try {
-    await api.connectionSave(profile, secrets);
+    await api.connectionSave(profile, secrets, null, revision);
     return true;
   } catch (e) {
     if (!(e instanceof ApiError) || e.error.code !== 'needs_confirmation') throw e;
@@ -32,23 +32,27 @@ async function saveThroughGate(profile: ConnectionProfile, secrets: Secrets, nam
       action: m.conn_downgrade_btn(),
     });
     if (typed === false) return false;
-    await api.connectionSave(profile, secrets, typed);
+    await api.connectionSave(profile, secrets, typed, revision);
     return true;
   }
 }
 
-export const setLook = (c: ConnectionProfile, patch: Partial<Pick<ConnectionProfile, 'color' | 'mark'>>) => saveConnection({ ...$state.snapshot(c), ...patch }, keep);
+export const setLook = (c: ConnectionProfile, patch: Partial<Pick<ConnectionProfile, 'color' | 'mark'>>) => {
+  const current = connections.list.find((profile) => profile.id === c.id);
+  if (!current) return Promise.resolve(false);
+  return saveConnection({ ...$state.snapshot(current), ...patch }, keep);
+};
 
-export async function saveConnection(profile: ConnectionProfile, secrets: Secrets): Promise<boolean> {
+export async function saveConnection(profile: ConnectionProfile, secrets: Secrets, revision = management.revision): Promise<boolean> {
   const before = connections.list.find((c) => c.id === profile.id);
   const previous = before ? $state.snapshot(before) : null;
-  if (!(await saveThroughGate(profile, secrets, previous?.name ?? profile.name))) return false;
+  if (!(await saveThroughGate(profile, secrets, previous?.name ?? profile.name, revision))) return false;
   await loadConnections();
   if (!previous || secrets.password !== null || secrets.ssh !== null) return true;
   const after = $state.snapshot(profile);
   const restore = async (p: ConnectionProfile) => {
     const now = connections.list.find((c) => c.id === p.id)?.name ?? p.name;
-    await saveThroughGate(p, keep, now);
+    await saveThroughGate(p, keep, now, revision);
     await loadConnections();
   };
   record({

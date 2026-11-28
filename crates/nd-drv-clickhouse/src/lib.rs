@@ -5,6 +5,9 @@ mod http;
 mod schema;
 mod tls;
 
+#[cfg(test)]
+mod tests;
+
 pub use schema::key_parts;
 
 use std::net::IpAddr;
@@ -22,6 +25,11 @@ use crate::http::{Http, Lines, Reply};
 
 const FORMAT: &str = "JSONCompactEachRowWithNamesAndTypes";
 const SESSION_TIMEOUT: &str = "1800";
+const FORMAT_SETTINGS: &[(&str, &str)] = &[
+    ("output_format_json_quote_decimals", "1"),
+    ("output_format_json_quote_64bit_integers", "1"),
+    ("output_format_decimal_trailing_zeros", "1"),
+];
 const PROGRESS_FIRST: Duration = Duration::from_millis(300);
 const PROGRESS_EVERY: Duration = Duration::from_millis(500);
 
@@ -30,6 +38,7 @@ pub struct ClickhouseConnection {
     database: String,
     session: String,
     server: ServerInfo,
+    format_settings: Vec<(&'static str, &'static str)>,
     cancel: Arc<Cancel>,
 }
 
@@ -97,6 +106,7 @@ pub async fn connect(
         },
         database,
         cancel,
+        format_settings: Vec::new(),
     };
     let found = conn
         .rows("SELECT version(), currentDatabase()", true)
@@ -105,6 +115,28 @@ pub async fn connect(
     let text = |i: usize| first.get(i).cloned().flatten().unwrap_or_default();
     conn.server.version = text(0);
     conn.server.database = text(1);
+    // Bootstrap without optional settings: older servers reject unknown settings
+    // before executing even the version query. Discover support once per connection.
+    let names = FORMAT_SETTINGS
+        .iter()
+        .map(|(name, _)| nd_sql::literal(Dialect::Clickhouse, Some(name)))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let supported = conn
+        .rows(
+            &format!("SELECT name FROM system.settings WHERE name IN ({names})"),
+            true,
+        )
+        .await?;
+    conn.format_settings = FORMAT_SETTINGS
+        .iter()
+        .copied()
+        .filter(|(name, _)| {
+            supported
+                .iter()
+                .any(|row| row.first().and_then(Option::as_deref) == Some(*name))
+        })
+        .collect();
     Ok(conn)
 }
 
@@ -144,10 +176,8 @@ impl ClickhouseConnection {
             ("database", self.database.as_str()),
             ("query_id", query_id),
             ("default_format", FORMAT),
-            ("output_format_json_quote_decimals", "1"),
-            ("output_format_json_quote_64bit_integers", "1"),
-            ("output_format_decimal_trailing_zeros", "1"),
         ];
+        p.extend(self.format_settings.iter().copied());
         if session {
             p.push(("session_id", self.session.as_str()));
             p.push(("session_timeout", SESSION_TIMEOUT));

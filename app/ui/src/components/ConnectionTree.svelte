@@ -18,6 +18,7 @@
   import { explorer } from '../lib/explorer-state.svelte';
   import { keyOf } from '../lib/explorer';
   import { play } from '../lib/sound';
+  import { showTableList } from '../lib/table-list.svelte';
   import DriverMark from './DriverMark.svelte';
   import Explorer from './Explorer.svelte';
 
@@ -84,6 +85,14 @@
     openMenu(e, [
       model ? { label: m.conn_from_model(), icon: commandIcon('conn.from_model.'), run: () => onedit(c, 'follow') } : { label: connected ? m.conn_go() : m.conn_open(), icon: ICON.connect, run: () => openConnection(c.id) },
       connected && { label: m.tab_new(), icon: ICON.newTab, run: () => newTab(c.id) },
+      connected && sessionFor(c.id)?.info.caps.words.table === 'table' && {
+        label: m.ex_view_all_tables(), icon: ICON.openData,
+        run: () => {
+          const current = tab?.connectionId === c.id ? tab.database : null;
+          const database = current ?? sessionFor(c.id)?.database;
+          if (database != null) return showTableList(c.id, database);
+        },
+      },
       !model && {
         label: m.view_tools(),
         icon: Wrench,

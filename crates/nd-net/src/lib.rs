@@ -1,3 +1,4 @@
+use tracing::instrument::WithSubscriber;
 mod proxy;
 
 use std::net::SocketAddr;
@@ -190,24 +191,33 @@ pub async fn open_route(
         let (p, password) = (p.clone(), password.map(str::to_owned));
         let mut ready =
             Some(proxy::dial(Some((&p, password.as_deref())), &target.0, target.1).await?);
-        let task = tokio::spawn(async move {
-            while let Ok((mut socket, _)) = listener.accept().await {
-                let (p, password, (host, port)) = (p.clone(), password.clone(), target.clone());
-                let early = ready.take();
-                tokio::spawn(async move {
-                    let dialed = match early {
-                        Some(s) => Ok(s),
-                        None => proxy::dial(Some((&p, password.as_deref())), &host, port).await,
-                    };
-                    match dialed {
-                        Ok(mut stream) => {
-                            let _ = tokio::io::copy_bidirectional(&mut socket, &mut stream).await;
+        let task = tokio::spawn(
+            async move {
+                while let Ok((mut socket, _)) = listener.accept().await {
+                    let (p, password, (host, port)) = (p.clone(), password.clone(), target.clone());
+                    let early = ready.take();
+                    tokio::spawn(
+                        async move {
+                            let dialed = match early {
+                                Some(s) => Ok(s),
+                                None => {
+                                    proxy::dial(Some((&p, password.as_deref())), &host, port).await
+                                }
+                            };
+                            match dialed {
+                                Ok(mut stream) => {
+                                    let _ = tokio::io::copy_bidirectional(&mut socket, &mut stream)
+                                        .await;
+                                }
+                                Err(e) => tracing::warn!(error = %e, "proxy refused"),
+                            }
                         }
-                        Err(e) => tracing::warn!(error = %e, "proxy refused"),
-                    }
-                });
+                        .with_current_subscriber(),
+                    );
+                }
             }
-        });
+            .with_current_subscriber(),
+        );
         return Ok(Tunnel { local, task });
     };
 
@@ -227,32 +237,38 @@ pub async fn open_route(
     }
 
     let session = Arc::new(session);
-    let task = tokio::spawn(async move {
-        let _held = held;
-        while let Ok((mut socket, peer)) = listener.accept().await {
-            let session = session.clone();
-            let (host, port) = target.clone();
-            tokio::spawn(async move {
-                let channel = match session
-                    .channel_open_direct_tcpip(
-                        host,
-                        u32::from(port),
-                        peer.ip().to_string(),
-                        u32::from(peer.port()),
-                    )
-                    .await
-                {
-                    Ok(c) => c,
-                    Err(e) => {
-                        tracing::warn!(error = %e, "ssh direct-tcpip refused");
-                        return;
+    let task = tokio::spawn(
+        async move {
+            let _held = held;
+            while let Ok((mut socket, peer)) = listener.accept().await {
+                let session = session.clone();
+                let (host, port) = target.clone();
+                tokio::spawn(
+                    async move {
+                        let channel = match session
+                            .channel_open_direct_tcpip(
+                                host,
+                                u32::from(port),
+                                peer.ip().to_string(),
+                                u32::from(peer.port()),
+                            )
+                            .await
+                        {
+                            Ok(c) => c,
+                            Err(e) => {
+                                tracing::warn!(error = %e, "ssh direct-tcpip refused");
+                                return;
+                            }
+                        };
+                        let mut stream = channel.into_stream();
+                        let _ = tokio::io::copy_bidirectional(&mut socket, &mut stream).await;
                     }
-                };
-                let mut stream = channel.into_stream();
-                let _ = tokio::io::copy_bidirectional(&mut socket, &mut stream).await;
-            });
+                    .with_current_subscriber(),
+                );
+            }
         }
-    });
+        .with_current_subscriber(),
+    );
     Ok(Tunnel { local, task })
 }
 

@@ -93,12 +93,16 @@
   white-space: nowrap;
 }
 .dz-cols .dz-row {
-  grid-template-columns: 52px 28px minmax(110px, 1.2fr) minmax(96px, 1fr) 54px 38px minmax(80px, 0.9fr) 38px minmax(90px, 1fr) 28px;
+  grid-template-columns: 28px 52px 28px minmax(110px, 1.2fr) minmax(96px, 1fr) 54px 38px minmax(80px, 0.9fr) 38px minmax(90px, 1fr) 28px;
   min-width: 700px;
 }
 .designer.no-comments .dz-cols .dz-row {
-  grid-template-columns: 52px 28px minmax(110px, 1.2fr) minmax(96px, 1fr) 54px 38px minmax(80px, 0.9fr) 38px 28px;
+  grid-template-columns: 28px 52px 28px minmax(110px, 1.2fr) minmax(96px, 1fr) 54px 38px minmax(80px, 0.9fr) 38px 28px;
   min-width: 600px;
+}
+.dz-cols .dz-row.dz-selected {
+  background: var(--nd-surface-2);
+  box-shadow: inset 2px 0 var(--nd-ink-2);
 }
 .dz-idx .dz-row {
   grid-template-columns: minmax(160px, 0.8fr) minmax(220px, 2fr) 56px 30px;

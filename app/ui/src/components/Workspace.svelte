@@ -24,6 +24,7 @@
   import { keyLookup } from '../lib/keys.svelte';
   import Editor from './Editor.svelte';
   import SchemaView from './SchemaView.svelte';
+  import TableListView from './TableListView.svelte';
   import ToolDialogs from './ToolDialogs.svelte';
   import ToolsView from './ToolsView.svelte';
   import HistoryPanel from './HistoryPanel.svelte';
@@ -360,6 +361,8 @@
       <DataView {tab} {session} />
     {:else if tab.view === 'schema'}
       <SchemaView {tab} {session} />
+    {:else if tab.view === 'tables'}
+      {#key `${tab.id}:${session.info.session_id}`}<TableListView {tab} {session} />{/key}
     {:else if tab.view === 'tools'}
       <ToolsView {tab} {session} />
     {:else}

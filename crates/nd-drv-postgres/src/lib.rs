@@ -1,3 +1,4 @@
+use tracing::instrument::WithSubscriber;
 mod cells;
 mod ddl;
 mod deps;
@@ -142,7 +143,7 @@ async fn dial(cfg: &tokio_postgres::Config, tls: &tls::Tls) -> Result<Client> {
                 .connect(tokio_postgres::NoTls)
                 .await
                 .map_err(error::map_connect)?;
-            tokio::spawn(async move { log_end(conn.await) });
+            tokio::spawn(async move { log_end(conn.await) }.with_current_subscriber());
             client
         }
         tls::Tls::Rustls(make) => {
@@ -150,7 +151,7 @@ async fn dial(cfg: &tokio_postgres::Config, tls: &tls::Tls) -> Result<Client> {
                 .connect(make.clone())
                 .await
                 .map_err(error::map_connect)?;
-            tokio::spawn(async move { log_end(conn.await) });
+            tokio::spawn(async move { log_end(conn.await) }.with_current_subscriber());
             client
         }
     })

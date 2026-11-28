@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Plus, X } from '@lucide/svelte';
   import { untrack } from 'svelte';
+  import { management } from '../lib/api';
   import { secretLike, VAR_EXAMPLE, VAR_NAME } from '../lib/vars';
   import { createSpace, deleteSpace, editSpace, spaces } from '../lib/org.svelte';
   import type { TreeNode } from '../lib/tree';
@@ -9,6 +10,8 @@
 
   let { id, preset, remove = false, toVars = false, onclose }: { id: string | null; preset: TreeNode | null; remove?: boolean; toVars?: boolean; onclose: () => void } = $props();
 
+  const revision = management.revision;
+  let failure = $state<string | null>(null);
   const initial = untrack(() => (id ? (spaces.list.find((w) => w.id === id) ?? null) : null));
   const p = untrack(() => preset);
   let name = $state(initial?.name ?? '');
@@ -54,13 +57,16 @@
 
   async function submit() {
     showErrors = true;
+    if (revision !== management.revision) { failure = m.err_configuration_changed(); return; }
     if (!remove && (!name.trim() || varsBad)) return;
     busy = true;
     try {
-      if (remove && initial) await deleteSpace(initial.id);
-      else if (initial) await editSpace(initial.id, { name: name.trim(), folders, connections: conns, vars: varsMap() });
-      else await createSpace(name.trim(), folders, conns, varsMap());
+      if (remove && initial) await deleteSpace(initial.id, revision);
+      else if (initial) await editSpace(initial.id, { name: name.trim(), folders, connections: conns, vars: varsMap() }, revision);
+      else await createSpace(name.trim(), folders, conns, varsMap(), revision);
       close();
+    } catch (e) {
+      failure = e instanceof Error ? e.message : String(e);
     } finally {
       busy = false;
     }
@@ -116,6 +122,7 @@
         </div>
       {/if}
     </div>
+    {#if failure}<p role="alert">{failure}</p>{/if}
     <footer class="dialog-foot">
       <span class="spacer"></span>
       <button class="btn ghost" type="button" onclick={close}>{m.form_cancel()}</button>

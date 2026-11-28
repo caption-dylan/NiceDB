@@ -45,6 +45,7 @@ const VIEWS: [View, () => string][] = [
   ['query', m.view_query],
   ['data', m.view_data],
   ['schema', m.view_schema],
+  ['tables', m.tables_view],
   ['tools', m.view_tools],
 ];
 

@@ -1,0 +1,4 @@
+driver,name,host,port,database,user,password,environment
+mysql,商城测试库,192.0.2.10,53306,shop,test_ro," EXAMPLE_PASSWORD ",staging
+postgres,分析库,pg.example.com,5432,analytics,report_ro,EXAMPLE_PASSWORD,development
+redis,缓存,cache.example.com,6379,0,default,EXAMPLE_PASSWORD,staging

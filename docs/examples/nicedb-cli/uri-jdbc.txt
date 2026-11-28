@@ -1,0 +1,4 @@
+mysql://test_ro:EXAMPLE_PASSWORD@db.example.com:3306/shop
+postgresql://report_ro:EXAMPLE%40PASSWORD@[2001:db8::10]:5432/analytics?sslmode=verify-full
+jdbc:mysql://db.example.com:3306/shop?user=test_ro&password=EXAMPLE_PASSWORD
+jdbc:sqlserver://db.example.com:1433;databaseName=shop;user=test_ro;password=EXAMPLE_PASSWORD

@@ -13,7 +13,7 @@ use std::time::Duration;
 use nd_core::Core;
 use nd_net::KnownHosts;
 use nd_store::Store;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 pub use commands::builder;
 
@@ -101,6 +101,20 @@ pub fn run() {
                     tracing::warn!(error = %e, "downloaded versions list not used");
                 }
             }
+            #[cfg(unix)]
+            {
+                let handle = app.handle().clone();
+                // Setup is synchronous; enter Tauri's runtime for the async listener.
+                let _runtime = tauri::async_runtime::handle().inner().enter();
+                let server = nd_cli::ipc::serve(
+                    &dir,
+                    core.clone(),
+                    Arc::new(move |revision| {
+                        let _ = handle.emit("management-changed", revision);
+                    }),
+                )?;
+                app.manage(server);
+            }
             app.manage(core.clone());
             app.manage(commands::SessionWatch::default());
             let handle = app.handle().clone();
@@ -123,7 +137,14 @@ pub fn run() {
             if matches!(event, tauri::RunEvent::Exit)
                 && let Some(core) = app.try_state::<Arc<Core>>()
             {
-                core.purge_all_trashed();
+                #[cfg(unix)]
+                if let Some(server) = app.try_state::<nd_cli::ipc::Server>() {
+                    server.shutdown();
+                }
+                tauri::async_runtime::block_on(async {
+                    let _gate = core.management_gate().await;
+                    core.purge_all_trashed();
+                });
             }
         });
 }
