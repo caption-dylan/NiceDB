@@ -347,6 +347,26 @@ pub async fn test_connections(
     timeout: u64,
     jsonl: bool,
 ) -> Result<Value> {
+    test_connections_with_secrets(
+        core,
+        profiles
+            .into_iter()
+            .map(|p| (p, nd_core::Secrets::default()))
+            .collect(),
+        concurrency,
+        timeout,
+        jsonl,
+    )
+    .await
+}
+
+pub(crate) async fn test_connections_with_secrets(
+    core: &Core,
+    profiles: Vec<(ConnectionProfile, nd_core::Secrets)>,
+    concurrency: usize,
+    timeout: u64,
+    jsonl: bool,
+) -> Result<Value> {
     use futures_util::{StreamExt, stream};
     use std::time::Duration;
     if !(1..=64).contains(&concurrency) || !(1..=3600).contains(&timeout) {
@@ -356,8 +376,8 @@ pub async fn test_connections(
     if jsonl {
         protocol::event("started", true, json!({"total":total})).await?;
     }
-    let mut stream = stream::iter(profiles).map(|p| async move {
-        let result = tokio::time::timeout(Duration::from_secs(timeout),core.test_connection(&p,nd_core::Secrets::default())).await;
+    let mut stream = stream::iter(profiles).map(|(p, secrets)| async move {
+        let result = tokio::time::timeout(Duration::from_secs(timeout),core.test_connection(&p,secrets)).await;
         let error = match result {
             Ok(Ok(_)) => None, Ok(Err(e)) => Some(Error::from(e)),
             Err(_) => Some(Error::new(7,"TIMEOUT","connection test deadline exceeded")),
