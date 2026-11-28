@@ -153,7 +153,12 @@ fn drafts(args: &Args) -> Result<Vec<Draft>> {
         vec![Draft::default()]
     };
     for d in &mut out {
-        for key in INPUT_VALUES.iter().copied().filter(|k| *k != "file") {
+        for key in INPUT_VALUES
+            .iter()
+            .copied()
+            .chain(["tls"])
+            .filter(|k| *k != "file")
+        {
             if let Some(value) = args.get(key) {
                 let value = if key == "driver" {
                     json!(parser::driver(value)?)
@@ -461,6 +466,31 @@ async fn package_import(core: &Core, args: &Args, restore: bool) -> Result<Value
     serde_json::to_value(outcome).map_err(|_| Error::io())
 }
 
+fn temporary_test(args: &Args) -> bool {
+    args.command
+        .iter()
+        .map(String::as_str)
+        .eq(["connection", "test"])
+        && !args.has("all")
+        && args.get("id").is_none()
+}
+
+/// A temporary test never opens the on-disk configuration or the system Keychain.
+fn temporary_core() -> Result<Core> {
+    let mut files = Vec::new();
+    if let Some(home) = dirs::home_dir() {
+        files.push(home.join(".ssh/known_hosts"));
+    }
+    if let Some(dir) = nd_store::data_dir() {
+        files.push(dir.join("known_hosts"));
+    }
+    Ok(Core::new(
+        Store::open_in_memory()?,
+        Arc::new(nd_secrets::Memory::default()),
+        KnownHosts { files },
+    ))
+}
+
 async fn tests(core: &Core, args: &Args) -> Result<Value> {
     let concurrency = args
         .get("concurrency")
@@ -476,8 +506,29 @@ async fn tests(core: &Core, args: &Args) -> Result<Value> {
         .ok()
         .filter(|n| (1..=3600).contains(n))
         .ok_or_else(|| Error::input("timeout must be 1..3600 seconds"))?;
-    if args.has("all") == args.get("id").is_some() {
-        return Err(Error::input("choose --id or --all"));
+    if temporary_test(args) {
+        let mut draft = one(drafts(args)?)?;
+        if ["id", "folder", "session"]
+            .iter()
+            .any(|key| draft.fields.contains_key(*key))
+        {
+            return Err(Error::input(
+                "temporary tests do not accept saved IDs, folders or session initialization",
+            ));
+        }
+        draft
+            .fields
+            .entry("name")
+            .or_insert_with(|| json!("Temporary connection"));
+        let profile = draft.build(None)?;
+        return manage::test_connections_with_secrets(
+            core,
+            vec![(profile, draft.secrets)],
+            concurrency,
+            timeout,
+            args.has("jsonl"),
+        )
+        .await;
     }
     let profiles = if let Some(id) = args.get("id") {
         vec![manage::exact(core, id)?]
@@ -521,7 +572,28 @@ pub fn validate(args: &Args) -> Result<()> {
         ["connection" | "folder", "delete"] => args.validate(&["id"], &["yes"])?,
         ["connection", "copy"] => args.validate(&["id", "name", "folder"], &[])?,
         ["connection", "move"] => args.validate(&["id", "folder"], &[])?,
-        ["connection", "test"] => args.validate(&["id", "concurrency", "timeout"], &["all"])?,
+        ["connection", "test"] => {
+            if args.has("all") && args.get("id").is_some() {
+                return Err(Error::input("choose --id or --all"));
+            }
+            if temporary_test(args) {
+                args.validate(
+                    &[
+                        "driver", "name", "host", "port", "database", "user", "tls", "file",
+                        "concurrency", "timeout",
+                    ],
+                    INPUT_FLAGS,
+                )?;
+                if args.get("driver").is_none()
+                    && args.get("file").is_none()
+                    && !args.has("stdin")
+                {
+                    return Err(Error::input("choose --id, --all, --driver, --stdin or --file"));
+                }
+            } else {
+                args.validate(&["id", "concurrency", "timeout"], &["all"])?;
+            }
+        }
         ["folder", "create"] => args.validate(&["name", "parent"], &[])?,
         ["folder" | "workspace", "rename"] => args.validate(&["id", "name"], &[])?,
         ["workspace", "create"] => args.validate(&["name", "folder", "id"], &[])?,
@@ -547,7 +619,7 @@ pub fn validate(args: &Args) -> Result<()> {
 }
 
 pub fn needs_store(args: &Args) -> bool {
-    !matches!(
+    !temporary_test(args) && !matches!(
         args.command
             .iter()
             .map(String::as_str)
@@ -592,6 +664,10 @@ pub async fn execute(args: &Args, core: Option<&Core>) -> Result<Value> {
             return Ok(
                 json!({"drivers":parser::DRIVERS.iter().map(|(d,_)|json!({"id":d,"registered":true,"runtimeDependenciesChecked":false})).collect::<Vec<_>>()}),
             );
+        }
+        ["connection", "test"] if temporary_test(args) => {
+            let core = temporary_core()?;
+            return tests(&core, args).await;
         }
         ["connection", "parse"] => {
             let text = input(args)?.ok_or_else(|| Error::input("--stdin or --file is required"))?;

@@ -344,3 +344,87 @@ fn isolated_real_binary_management_and_jsonl() {
     assert_eq!(rejected.status.code(), Some(2));
     assert!(!String::from_utf8_lossy(&rejected.stdout).contains("DO_NOT_ECHO_THIS"));
 }
+
+#[test]
+fn temporary_connection_test_does_not_persist_configuration() {
+    let dir = tempfile::tempdir().expect("isolated home");
+    let run = |args: &[&str], input: Option<&str>| {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_nicedb-cli"))
+            .env("HOME", dir.path())
+            .env("XDG_DATA_HOME", dir.path().join("data"))
+            .args(args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("start");
+        if let Some(input) = input {
+            child
+                .stdin
+                .take()
+                .expect("stdin")
+                .write_all(input.as_bytes())
+                .expect("write");
+        } else {
+            drop(child.stdin.take());
+        }
+        child.wait_with_output().expect("output")
+    };
+    let path = run(&["config", "path", "--json"], None);
+    let path: Value = serde_json::from_slice(&path.stdout).expect("config path");
+    let db = std::path::Path::new(path["data"]["database"].as_str().expect("database"));
+    assert!(db.starts_with(dir.path()));
+    assert!(!db.exists());
+
+    let data_file = dir.path().join("temporary.sqlite");
+    std::fs::File::create(&data_file).expect("database file");
+    let payload = json!({
+        "target": {"driver":"sqlite","path":data_file,"read_only":true}
+    })
+    .to_string();
+    let output = run(
+        &["connection", "test", "--stdin", "--json"],
+        Some(&payload),
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+    let result: Value = serde_json::from_slice(&output.stdout).expect("test result");
+    assert_eq!(result["data"]["total"], 1);
+    assert_eq!(result["data"]["results"][0]["success"], true);
+    assert!(!db.exists());
+
+    // A real loopback connection cannot authenticate: the listener never speaks MySQL.
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("listener");
+    let port = listener.local_addr().expect("address").port().to_string();
+    let output = run(
+        &[
+            "connection", "test", "--driver", "mysql", "--host", "127.0.0.1",
+            "--port", &port, "--user", "test", "--tls", "disable", "--timeout", "1",
+            "--password-stdin", "--json",
+        ],
+        Some("DO_NOT_ECHO_THIS"),
+    );
+    assert_eq!(output.status.code(), Some(7));
+    let result: Value = serde_json::from_slice(&output.stdout).expect("test result");
+    assert_eq!(result["code"], "TEST_FAILED");
+    assert_eq!(result["data"]["failed"], 1);
+    assert!(!String::from_utf8_lossy(&output.stdout).contains("DO_NOT_ECHO_THIS"));
+    assert!(!String::from_utf8_lossy(&output.stderr).contains("DO_NOT_ECHO_THIS"));
+    assert!(!db.exists());
+
+    let output = run(
+        &["connection", "test", "--all", "--driver", "mysql", "--json"],
+        None,
+    );
+    assert_eq!(output.status.code(), Some(2));
+    let multiple = format!("[{payload},{payload}]");
+    let output = run(
+        &["connection", "test", "--stdin", "--json"],
+        Some(&multiple),
+    );
+    assert_eq!(output.status.code(), Some(2));
+    assert!(!db.exists());
+}

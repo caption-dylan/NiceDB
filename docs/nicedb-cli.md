@@ -121,7 +121,7 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 |`connection move`|`--id`、`--folder` 必需|
 |`connection import`|`--file` 或 `--stdin` 必需；连接输入参数、密码输入参数、`--group`、`--conflict`、`--dry-run`、`--confirm`；官方包可用口令输入参数|
 |`connection export`|`--out` 必需；可选 `--id` 和口令输入参数|
-|`connection test`|`--id` 或 `--all` 二选一；可选 `--concurrency`、`--timeout`|
+|`connection test`|已保存连接：`--id` 或 `--all`；临时连接：`--driver`、`--stdin` 或 `--file` 及连接参数、密码参数，可选 `--tls`；可选 `--concurrency`、`--timeout`|
 |`folder list` / `folder tree`|无|
 |`folder create`|`--name` 必需；可选 `--parent`|
 |`folder rename`|`--id`、`--name` 必需|
@@ -397,7 +397,7 @@ nicedb-cli connection test --id CONNECTION_ID --timeout 10 --json
 nicedb-cli connection test --all --concurrency 4 --timeout 15 --jsonl
 ```
 
-`--id` 和 `--all` 必须二选一。并发默认 4，范围 1–64；每连接超时默认 15 秒，范围 1–3600。批量结果按完成顺序输出，不能依赖结果顺序与列表一致。测试复用原驱动、凭据、TLS、SSH、Proxy 和初始化流程，属于实际网络/数据库操作；初始化行为仍由连接原有配置决定。
+已保存连接测试使用 `--id` 或 `--all`，两者互斥，也不能与临时连接参数混用。并发默认 4，范围 1–64；每连接超时默认 15 秒，范围 1–3600。批量结果按完成顺序输出，不能依赖结果顺序与列表一致。测试复用原驱动、凭据、TLS、SSH、Proxy 和初始化流程，属于实际网络/数据库操作；初始化行为仍由连接原有配置决定。
 
 |规范驱动|简化输入默认端口或要求|
 |---|---|
@@ -416,6 +416,31 @@ nicedb-cli connection test --all --concurrency 4 --timeout 15 --jsonl
 |hana|30015|
 |sqlite / duckdb|path，read_only 默认 false|
 |libsql / dynamodb / odbc|需要完整原生 target，没有简化默认构造|
+
+### 临时连接测试（不保存）
+
+直接提供基本信息即可测试，不需要先执行 `connection add`，也不需要 ID 或名称：
+
+```bash
+nicedb-cli connection test --driver mysql --host db.example.com --port 3306 \
+  --database shop --user test_ro --password-prompt --timeout 15 --json
+```
+
+外部应用可将密码写入子进程 STDIN（不要放入命令行参数）：
+
+```bash
+secret-provider read database-password | nicedb-cli connection test \
+  --driver mysql --host db.example.com --port 3306 --database shop \
+  --user test_ro --password-stdin --timeout 15 --json
+```
+
+也支持将单条 JSON、五行文本或其他现有解析器支持的单条连接配置通过 `--stdin` 或 `--file` 传入。例如：
+
+```bash
+nicedb-cli connection test --stdin --json
+```
+
+调用方将配置写入 STDIN 后关闭输入流。密码可以随结构化输入提供；同一 STDIN 不能同时承载独立密码。简化参数可显式指定 `--tls verify|disable|insecure`（默认保留驱动的安全配置，不自动降级）。仅支持单条临时连接；不允许指定已保存 ID、文件夹或 session 初始化配置。不保存连接、凭据或测试历史；临时测试在独立内存配置中完成，不依赖 GUI 或系统 Keychain，也不继承保存的工作区变量和驱动偏好。SSH 使用现有 known_hosts 信任文件，不自动信任陌生主机。连接测试仍会实际访问目标数据库；本地文件驱动遵循其 read_only 配置。结果沿用已有 JSON/JSONL 协议，返回的 ID 为临时 UUID，不能用于后续管理。
 
 注册驱动不代表本机客户端依赖已就绪。超时限制每连接异步等待，底层原生阻塞调用的终止能力仍受驱动实现影响。测试结果只返回脱敏原因类别，例如 AUTH_FAILED、TLS_FAILED、ROUTE_FAILED、INITIALIZATION_FAILED、TIMEOUT、CONNECTION_FAILED、KEYCHAIN_ERROR，不回显可能含凭据的服务器原始错误。
 
