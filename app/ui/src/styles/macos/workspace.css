@@ -1,0 +1,76 @@
+/* Preserve the workspace grid tracks and Grid.svelte's virtualized row and
+   header heights. The CSS does not change any row measurement. */
+html[data-style='macos'] .tabstrip {
+  background: var(--nd-surface-2);
+}
+html[data-style='macos'] .tabs {
+  gap: 4px;
+  padding-inline: 8px 4px;
+}
+html[data-style='macos'] .tab {
+  margin-bottom: 3px;
+  border-radius: 6px;
+  color: var(--nd-ink-2);
+}
+html[data-style='macos'] .tab:not(.active):hover {
+  color: var(--nd-ink);
+  background: var(--nd-hover);
+}
+html[data-style='macos'] .tab.active {
+  color: var(--nd-ink);
+  background: var(--nd-raised);
+  box-shadow: inset 0 0 0 1px var(--nd-rule), inset 0 -2px 0 var(--nd-accent);
+}
+html[data-style='macos'] .tab.active button[role='tab'] {
+  font-weight: 600;
+}
+html[data-style='macos'] .tab.prod {
+  box-shadow: inset 0 2px 0 var(--nd-prod);
+}
+html[data-style='macos'] .tab.prod.active {
+  box-shadow: inset 0 2px 0 var(--nd-prod), inset 0 -2px 0 var(--nd-accent), inset 0 0 0 1px var(--nd-rule);
+}
+html[data-style='macos'] .toolbar,
+html[data-style='macos'] .results-bar,
+html[data-style='macos'] .dv-head,
+html[data-style='macos'] .dv-bar {
+  background: var(--nd-surface-2);
+}
+html[data-style='macos'] .results-tabs button[aria-selected='true'] {
+  background: var(--nd-sel);
+  color: var(--nd-ink);
+  font-weight: 500;
+}
+html[data-style='macos'] .editor-pane {
+  background: var(--nd-surface);
+}
+html[data-style='macos'] .editor-pane .cm-gutters {
+  background: var(--nd-surface-2);
+  color: var(--nd-ink-3);
+  border-inline-end: 1px solid var(--nd-rule);
+}
+html[data-style='macos'] .grid {
+  background: var(--nd-surface);
+  font-variant-numeric: tabular-nums;
+  --sel-tint: transparent;
+}
+html[data-style='macos'] .grid .head {
+  background: var(--nd-surface-2);
+}
+html[data-style='macos'] .grid .th {
+  font-weight: 500;
+}
+html[data-style='macos'] .grid .td.changed:not(.sel, .focus, .editing),
+html[data-style='macos'] .grid .tr.new .td:not(.sel, .focus, .editing) {
+  background-color: color-mix(in srgb, var(--nd-pending) 9%, var(--nd-surface));
+}
+html[data-style='macos'] .grid .td.changed .was {
+  text-decoration: line-through;
+}
+html[data-style='macos'] .grid .td.sel,
+html[data-style='macos'] .grid .th.picked {
+  background-color: var(--nd-sel);
+}
+html[data-style='macos'] .grid .td.focus {
+  box-shadow: inset 0 0 0 2px var(--nd-focus);
+}

@@ -1,0 +1,29 @@
+html[data-style='macos'] .screen.settings {
+  gap: 24px;
+}
+html[data-style='macos'] .settings-nav {
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--nd-surface-2);
+}
+html[data-style='macos'] .settings-tab {
+  min-height: 32px;
+  border-radius: 6px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+html[data-style='macos'] .settings-tab[aria-selected='true'] {
+  color: var(--nd-ink);
+  background: var(--nd-sel);
+  box-shadow: inset 2px 0 0 var(--nd-accent);
+}
+html[data-style='macos'] .settings-tab[aria-selected='true'] svg {
+  color: var(--nd-accent-text);
+}
+html[data-style='macos'] .style-card {
+  border-radius: 8px;
+}
+html[data-style='macos'] .style-card[aria-checked='true'],
+html[data-style='macos'] .palette[aria-checked='true'] {
+  box-shadow: 0 0 0 2px var(--nd-accent);
+}
