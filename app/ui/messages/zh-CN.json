@@ -3420,5 +3420,9 @@
   "settings_pointers_off": "系统",
   "settings_pointer_size": "指针大小",
   "settings_pointers_hint": "箭头、文本光标和调整手柄按当前风格的形状与配色绘制。系统开启高对比度或强制颜色时，仍使用系统指针。",
-  "err_configuration_changed": "配置已被 CLI 修改，请关闭此窗口并重新打开后再保存。"
+  "err_configuration_changed": "配置已被 CLI 修改，请关闭此窗口并重新打开后再保存。",
+  "tree_query_excluded": "查询（排除指定字段）",
+  "settings_query_excluded": "查询排除字段",
+  "settings_query_excluded_save": "保存",
+  "settings_query_excluded_hint": "使用逗号或空格分隔字段名，全局应用于表右键的排除字段查询。"
 }

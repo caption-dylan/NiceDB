@@ -171,10 +171,12 @@
   }
 
   function pointerdown(e: PointerEvent, r: Row) {
-    if (e.button !== 0 || orgUi.renaming || (e.target as HTMLElement).closest('.conn-act, input')) return;
+    if (e.button !== 0 || orgUi.renaming || !(e.target as HTMLElement).closest('.conn-name')) return;
     press = { node: nodeOf(r), label: labelOf(r), x: e.clientX, y: e.clientY, id: e.pointerId };
     window.addEventListener('pointermove', pointermove);
     window.addEventListener('pointerup', pointerup);
+    window.addEventListener('pointercancel', cancelPointer);
+    window.addEventListener('blur', endDrag);
     window.addEventListener('keydown', dragKey, true);
   }
 
@@ -200,7 +202,7 @@
   function pointermove(e: PointerEvent) {
     if (!press || e.pointerId !== press.id) return;
     if (!drag) {
-      if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < 5) return;
+      if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < 12) return;
       drag = { node: press.node, label: press.label, x: e.clientX, y: e.clientY };
       document.body.classList.add('tree-dragging');
     }
@@ -213,6 +215,8 @@
   function endDrag() {
     window.removeEventListener('pointermove', pointermove);
     window.removeEventListener('pointerup', pointerup);
+    window.removeEventListener('pointercancel', cancelPointer);
+    window.removeEventListener('blur', endDrag);
     window.removeEventListener('keydown', dragKey, true);
     document.body.classList.remove('tree-dragging');
     if (hoverOpen) clearTimeout(hoverOpen.timer);
@@ -220,6 +224,10 @@
     press = null;
     drag = null;
     drop = null;
+  }
+
+  function cancelPointer(e: PointerEvent) {
+    if (press?.id === e.pointerId) endDrag();
   }
 
   function pointerup(e: PointerEvent) {
@@ -237,7 +245,7 @@
   }
 
   function dragKey(e: KeyboardEvent) {
-    if (e.key !== 'Escape' || !drag) return;
+    if (e.key !== 'Escape' || !press) return;
     e.preventDefault();
     e.stopPropagation();
     endDrag();

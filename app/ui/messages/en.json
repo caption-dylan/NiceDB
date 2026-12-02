@@ -3421,5 +3421,9 @@
   "settings_pointers_off": "System",
   "settings_pointer_size": "Pointer size",
   "settings_pointers_hint": "Arrow, text cursor and handles drawn in the shape and colours of the style. With high contrast or forced colours on, the system ones stay.",
-  "err_configuration_changed": "Configuration changed in CLI. Close this dialog and reload before saving."
+  "err_configuration_changed": "Configuration changed in CLI. Close this dialog and reload before saving.",
+  "tree_query_excluded": "Query excluding configured columns",
+  "settings_query_excluded": "Excluded query columns",
+  "settings_query_excluded_save": "Save",
+  "settings_query_excluded_hint": "Separate column names with commas or spaces. Applies globally to the dedicated table query action."
 }

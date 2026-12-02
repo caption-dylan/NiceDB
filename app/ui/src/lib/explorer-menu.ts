@@ -9,7 +9,8 @@ import { copyText, keys, type MenuEntry } from './contextmenu.svelte';
 import { objectOf, type ObjectRef } from './ddl';
 import { isViewGroup, type ExNode, type NodePath, type Loaded } from './explorer';
 import type { Schema, SessionInfo } from './api';
-import { qualifiedName, selectSql } from './sqlname';
+import { limitedSql, qualifiedName, quoteName, selectSql } from './sqlname';
+import { excludedColumns, queryExclusions } from './query-exclusions.svelte';
 import { MAINTENANCE_LABEL, maintenanceOf, maintenanceSql } from './monitor';
 import { flavorOf, variantOfSession } from './tools';
 import { seedSearch } from './search';
@@ -210,9 +211,13 @@ export function relationMenu(ctx: RelationMenuContext, n: ExNode): MenuEntry[] {
     ];
   }
   const select = selectSql(ctx.dialect, ns, name, database);
+  const rel = relationIn(ctx, database, ns, name);
+  const exclusions = excludedColumns(queryExclusions.text);
+  const included = rel?.columns.filter((c) => !exclusions.has(c.name.toLowerCase())) ?? [];
   return [
     { label: m.tree_open_data(), icon: ICON.openData, hint: m.tree_click(), run: () => ctx.act.openData(p) },
     { label: m.tree_new_query(), icon: ICON.newQuery, hint: m.tree_dblclick(), run: () => ctx.act.query(database, select) },
+    !!rel?.columns.length && { label: m.tree_query_excluded(), icon: ICON.newQuery, disabled: !included.length, run: () => ctx.act.query(database, limitedSql(ctx.dialect, included.map((c) => quoteName(ctx.dialect, c.name)).join(', '), `FROM ${qualifiedName(ctx.dialect, ns, name, database)}`)) },
     caps.er && { label: m.tree_show_er(), icon: ICON.er, run: () => ctx.act.er(p) },
     showDdl,
     !view && caps.editable && { label: m.dz_edit_table_dots(), icon: ICON.design, run: () => void openDesigner(ctx.connectionId, database, ns, name) },

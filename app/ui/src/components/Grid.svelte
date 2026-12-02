@@ -689,7 +689,7 @@
 
   export async function copy(format: CopyFormat) {
     const s = selection();
-    await copyText(render(format, s.columns, s.rows, { table: tableFromSql(result.sql), dialect, header: format !== 'tsv' || s.rows.length === result.rows.length }));
+    await copyText(render(format, s.columns, s.rows, { table: tableFromSql(result.sql), dialect, header: format !== 'tsv' }));
   }
 
   function updateText(): string {

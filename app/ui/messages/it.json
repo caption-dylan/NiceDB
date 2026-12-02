@@ -3421,5 +3421,9 @@
   "settings_pointers_off": "Di sistema",
   "settings_pointer_size": "Dimensione puntatori",
   "settings_pointers_hint": "Freccia, cursore di testo e maniglie disegnati con la forma e i colori dello stile. Con il contrasto elevato o i colori forzati del sistema restano quelli di sistema.",
-  "err_configuration_changed": "La configurazione è cambiata nella CLI. Chiudi questa finestra e ricarica prima di salvare."
+  "err_configuration_changed": "La configurazione è cambiata nella CLI. Chiudi questa finestra e ricarica prima di salvare.",
+  "tree_query_excluded": "Interroga escludendo le colonne configurate",
+  "settings_query_excluded": "Colonne escluse dalle query",
+  "settings_query_excluded_save": "Salva",
+  "settings_query_excluded_hint": "Separa i nomi delle colonne con virgole o spazi."
 }
