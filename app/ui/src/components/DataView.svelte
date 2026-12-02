@@ -47,8 +47,8 @@
   const connectionName = $derived(connections.list.find((c) => c.id === tab.connectionId)?.name ?? '');
   const style = $derived(appearance.value.style);
 
-  const PENDING = { registro: m.data_pending_registro, tavola: m.data_pending_tavola, banco: m.data_pending_banco, listino: m.data_pending_listino };
-  const PAGER = { registro: m.data_page_registro, tavola: m.data_page_tavola, banco: m.data_page_banco, listino: m.data_page_listino };
+  const PENDING = { registro: m.data_pending_registro, tavola: m.data_pending_tavola, banco: m.data_pending_banco, listino: m.data_pending_listino, macos: m.data_pending_listino };
+  const PAGER = { registro: m.data_page_registro, tavola: m.data_page_tavola, banco: m.data_page_banco, listino: m.data_page_listino, macos: m.data_page_listino };
   const OP: Record<FilterOp, string> = { eq: '=', ne: '≠', lt: '<', le: '≤', gt: '>', ge: '≥', contains: '∋', is_null: 'NULL', not_null: 'NOT NULL' };
 
   let hint = $state<string | null>(null);

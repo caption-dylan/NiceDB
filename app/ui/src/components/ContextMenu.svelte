@@ -31,7 +31,9 @@
     const open = contextMenu.open;
     clearTimeout(hoverTimer);
     levels = open ? [level(open.items, null)] : [];
-    if (open) void tick().then(() => place(0));
+    if (open) void tick().then(() => {
+      if (contextMenu.open?.seq === open.seq) void place(0);
+    });
   });
 
   async function place(d: number, focus = true) {
@@ -45,7 +47,7 @@
     const view = { w: window.innerWidth, h: window.innerHeight };
     lv.at = lv.from ? placeBeside(lv.from, size, view) : placeAtPoint(open.x, open.y, size, view);
     await tick();
-    if (focus) el.focus({ preventScroll: true });
+    if (focus && contextMenu.open?.seq === open.seq && el.isConnected) el.focus({ preventScroll: true });
   }
 
   const flatIndex = (lv: Level, g: number, i: number) => lv.groups.slice(0, g).reduce((n, x) => n + x.length, 0) + i;
@@ -180,20 +182,30 @@
       if (!inside(e.target)) closeMenu(false);
     };
     const scroll = (e: Event) => {
+      // Initial layout/focus can emit a scroll event in WKWebView.
+      if (levels[0]?.at && !inside(e.target)) closeMenu(false);
+    };
+    const wheel = (e: WheelEvent) => {
       if (!inside(e.target)) closeMenu(false);
     };
     const away = () => closeMenu(false);
+    const blur = () => {
+      const seq = contextMenu.open?.seq;
+      requestAnimationFrame(() => {
+        if (contextMenu.open?.seq === seq && !document.hasFocus()) closeMenu(false);
+      });
+    };
     window.addEventListener('pointerdown', down, true);
-    window.addEventListener('wheel', scroll, { capture: true, passive: true });
+    window.addEventListener('wheel', wheel, { capture: true, passive: true });
     window.addEventListener('scroll', scroll, true);
     window.addEventListener('resize', away);
-    window.addEventListener('blur', away);
+    window.addEventListener('blur', blur);
     return () => {
       window.removeEventListener('pointerdown', down, true);
-      window.removeEventListener('wheel', scroll, true);
+      window.removeEventListener('wheel', wheel, true);
       window.removeEventListener('scroll', scroll, true);
       window.removeEventListener('resize', away);
-      window.removeEventListener('blur', away);
+      window.removeEventListener('blur', blur);
     };
   });
 
@@ -211,7 +223,7 @@
       class:sub={d > 0}
       role="menu"
       tabindex="-1"
-      aria-label={d === 0 ? contextMenu.open.label : lv.items[levels[d - 1]?.open ?? -1]?.label}
+      aria-label={d === 0 ? contextMenu.open.label : levels[d - 1]?.items[levels[d - 1]?.open ?? -1]?.label}
       aria-activedescendant={lv.active >= 0 ? id(d, lv.active) : undefined}
       style={style(lv.at)}
       bind:this={panels[d]}
