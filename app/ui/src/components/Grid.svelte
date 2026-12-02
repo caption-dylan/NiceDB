@@ -757,7 +757,7 @@
   }
 
   function toggleDelete() {
-    if (!edit) return;
+    if (!edit || edit.updatesOnly) return;
     const spans = S.rowSpans(sel);
     if (!spans.length && focus) spans.push([focus.r, focus.r]);
     for (const [a, b] of spans) edit.toggleDelete(a, b);
@@ -767,7 +767,7 @@
     if (!edit || edit.readonly || !focus) return false;
     const mod = e.ctrlKey || e.metaKey;
     const { r, c } = focus;
-    if (mod && (e.key === 'Delete' || e.key === 'Backspace')) toggleDelete();
+    if (mod && (e.key === 'Delete' || e.key === 'Backspace')) { if (edit.updatesOnly) return false; toggleDelete(); }
     else if (e.key === 'Delete') setNull();
     else if (e.key === 'Enter' || e.key === 'F2') begin(r, c);
     else if (e.key === 'Backspace') begin(r, c, '');
@@ -893,7 +893,7 @@
   }
 
   function deleteItem(r: number): MenuEntry {
-    if (!edit || edit.readonly) return null;
+    if (!edit || edit.readonly || edit.updatesOnly) return null;
     const state = edit.row(r)?.state;
     const spans = S.rowSpans(sel);
     const locked = !!edit.lock?.();

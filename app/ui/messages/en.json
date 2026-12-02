@@ -3425,5 +3425,9 @@
   "tree_query_excluded": "Query excluding configured columns",
   "settings_query_excluded": "Excluded query columns",
   "settings_query_excluded_save": "Save",
-  "settings_query_excluded_hint": "Separate column names with commas or spaces. Applies globally to the dedicated table query action."
+  "settings_query_excluded_hint": "Separate column names with commas or spaces. Applies globally to the dedicated table query action.",
+  "query_update_stale": "The selected row has changed or is not unique. Refresh the query before updating.",
+  "query_update_done": "Query result changes applied.",
+  "query_update_discard": "Discard edits",
+  "query_update_pending": "Apply or discard pending query result edits first."
 }

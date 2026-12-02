@@ -3424,5 +3424,9 @@
   "tree_query_excluded": "查询（排除指定字段）",
   "settings_query_excluded": "查询排除字段",
   "settings_query_excluded_save": "保存",
-  "settings_query_excluded_hint": "使用逗号或空格分隔字段名，全局应用于表右键的排除字段查询。"
+  "settings_query_excluded_hint": "使用逗号或空格分隔字段名，全局应用于表右键的排除字段查询。",
+  "query_update_stale": "数据已变化或无法唯一定位，请刷新查询后重试。",
+  "query_update_done": "查询结果更新成功。",
+  "query_update_discard": "放弃修改",
+  "query_update_pending": "请先应用或放弃查询结果中未保存的修改。"
 }
