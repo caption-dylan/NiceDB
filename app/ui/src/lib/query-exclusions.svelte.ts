@@ -4,7 +4,7 @@ function read(): string {
 }
 export const queryExclusions = $state({ text: read() });
 export function setQueryExclusions(text: string) {
-  const clean = [...new Set(text.split(/[,，\s]+/).map((v) => v.trim()).filter(Boolean))].join(', ');
+  const clean = [...new Map(text.split(/[,，\s]+/).map((v) => v.trim()).filter(Boolean).map((v) => [v.toLowerCase(), v])).values()].join(', ');
   localStorage.setItem(KEY, clean);
   queryExclusions.text = clean;
 }

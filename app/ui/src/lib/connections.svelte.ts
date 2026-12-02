@@ -14,7 +14,11 @@ export async function loadConnections() {
 
 const keep: Secrets = { password: null, ssh: null };
 
-const ENV_LABEL = { local: m.env_local, development: m.env_development, staging: m.env_staging, production: m.env_production };
+export const ENV_LABEL = { local: m.env_local, development: m.env_development, staging: m.env_staging, production: m.env_production };
+
+export function applyEnvironmentLabel(environment: ConnectionProfile['environment']): string {
+  return m.data_apply_environment({ env: ENV_LABEL[environment]() });
+}
 
 async function saveThroughGate(profile: ConnectionProfile, secrets: Secrets, name: string, revision: number): Promise<boolean> {
   try {

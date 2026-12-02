@@ -99,6 +99,8 @@ export interface ConfirmRequest {
   title: string;
   connection: string;
   production: boolean;
+  // Application-level changes to safety policy must still be confirmed.
+  always?: boolean;
   lines: string[];
   risks: RiskFound[];
   rows?: string | null;
@@ -110,7 +112,7 @@ export interface ConfirmRequest {
 export const confirmState = $state({ req: null as (ConfirmRequest & { resolve: (name: string | null | false) => void }) | null });
 
 export function askConfirm(req: ConfirmRequest): Promise<string | null | false> {
-  if (!asksForConfirmation(prefs.value.safety.confirm_mode, req.production)) return Promise.resolve(null);
+  if (!req.always && !asksForConfirmation(prefs.value.safety.confirm_mode, req.production)) return Promise.resolve(null);
   confirmState.req?.resolve(false);
   play('warn');
   return new Promise((resolve) => {

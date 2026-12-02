@@ -279,7 +279,7 @@ export function dataMock(tables: Record<string, Gen>, profile: (sessionId: strin
         const rows = (r === 'update_without_where' || r === 'delete_without_where') && gen ? rowsOf(table, gen).length : null;
         return r ? [{ index, from: st.from, to: st.to, sql: st.sql, risk: r, rows }] : [];
       });
-      if (risks.length && !req.confirm?.risks && !(profile(req.session_id)?.environment === 'production' && readPrefs().safety.confirm_mode === 'none')) throw new ApiError({ code: 'risky', detail: risks });
+      if (risks.length && !req.confirm?.risks && profile(req.session_id)?.environment === 'production' && readPrefs().safety.confirm_mode !== 'none') throw new ApiError({ code: 'risky', detail: risks });
       const writes = all.filter((st) => !isRead(st.sql));
       if (writes.length) admit(req.session_id, req.confirm?.name);
       if (!writes.length) return run(req, emit);

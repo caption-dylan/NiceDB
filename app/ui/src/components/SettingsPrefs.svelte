@@ -14,7 +14,24 @@
   import { queryExclusions, setQueryExclusions } from '../lib/query-exclusions.svelte';
   let excludedDraft = $state('');
   $effect(() => { excludedDraft = queryExclusions.text; });
-  function saveExclusions() { setQueryExclusions(excludedDraft); excludedDraft = queryExclusions.text; }
+  let exclusionsSaved = $state(false);
+  function saveExclusions() {
+    error = '';
+    exclusionsSaved = false;
+    try {
+      setQueryExclusions(excludedDraft);
+      excludedDraft = queryExclusions.text;
+      exclusionsSaved = true;
+    } catch (e) {
+      fail(e);
+    }
+  }
+  async function resetResults() {
+    await resetPrefs('results');
+    setQueryExclusions('');
+    excludedDraft = '';
+    exclusionsSaved = false;
+  }
 
   let { section }: { section: 'editor' | 'results' | 'safety' | 'keys' | 'drivers' } = $props();
   import Select from './Select.svelte';
@@ -205,8 +222,19 @@
   <section class="pref-section" aria-labelledby="pref-results">
     <header class="pref-head">
       <h2 class="display" id="pref-results">{m.settings_results()}</h2>
-      <button class="btn ghost compact" type="button" onclick={() => run(resetPrefs('results'))}><RotateCcw size={12} strokeWidth={1.8} aria-hidden="true" />{m.settings_reset()}</button>
+      <button class="btn ghost compact" type="button" onclick={() => run(resetResults())}><RotateCcw size={12} strokeWidth={1.8} aria-hidden="true" />{m.settings_reset()}</button>
     </header>
+    <div class="setting query-exclusions">
+      <h3 class="caps"><label for="excluded-query-columns">{m.settings_query_excluded()}</label></h3>
+      <div class="query-exclusions-controls">
+        <div class="field">
+          <input id="excluded-query-columns" type="text" bind:value={excludedDraft} placeholder="create_time, update_time, delete_time" aria-describedby="excluded-query-columns-hint" oninput={() => (exclusionsSaved = false)} onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); saveExclusions(); } }} />
+        </div>
+        <button class="btn primary" type="button" onclick={saveExclusions}>{m.settings_query_excluded_save()}</button>
+      </div>
+      <p class="hint" id="excluded-query-columns-hint">{m.settings_query_excluded_hint()}</p>
+      {#if exclusionsSaved}<p class="hint query-exclusions-saved" role="status">{m.settings_query_excluded_saved()}</p>{/if}
+    </div>
     <div class="setting row">
       <h3 class="caps">{m.settings_row_cap()}</h3>
       <Segmented label={m.settings_row_cap()} value={String(results.row_cap)} options={ROW_CAPS.map((v) => ({ value: String(v), label: capLabel(v) }))} onchange={(v) => patch('results', { row_cap: Number(v) })} />
@@ -263,12 +291,7 @@
       />
     </div>
     <p class="hint">{m.settings_mask_hint()}</p>
-    <div class="setting row">
-      <label class="caps" for="excluded-query-columns">{m.settings_query_excluded()}</label>
-      <input id="excluded-query-columns" type="text" bind:value={excludedDraft} placeholder="create_time, update_time" onchange={saveExclusions} />
-      <button class="btn compact" type="button" onclick={saveExclusions}>{m.settings_query_excluded_save()}</button>
-    </div>
-    <p class="hint">{m.settings_query_excluded_hint()}</p>
+
   </section>
   {:else if section === 'safety'}
   <section class="pref-section" aria-labelledby="pref-safety">
@@ -381,3 +404,24 @@
 
   {#if error}<p class="error" role="alert">{error}</p>{/if}
 </div>
+
+<style>
+  .query-exclusions {
+    min-width: 0;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--nd-rule);
+  }
+  .query-exclusions-controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+  }
+  .query-exclusions-controls .field {
+    min-width: 0;
+    width: 100%;
+  }
+  .query-exclusions-saved {
+    color: var(--nd-ok);
+  }
+</style>

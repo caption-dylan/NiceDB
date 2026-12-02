@@ -21,6 +21,7 @@ async function setThroughGate(next: Preferences, chosen: boolean): Promise<Prefe
       title: m.prefs_loosen_title(),
       connection: '',
       production: false,
+      always: true,
       lines: [m.prefs_loosen_line()],
       risks: [],
       note: m.prefs_loosen_note(),

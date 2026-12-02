@@ -3,7 +3,7 @@
   import { tick } from 'svelte';
   import { appearance } from '../lib/appearance.svelte';
   import type { FilterOp, QuickFilter } from '../lib/bindings';
-  import { connections } from '../lib/connections.svelte';
+  import { applyEnvironmentLabel, connections } from '../lib/connections.svelte';
   import { findTable, isBinaryType, isHex, PAGE, readOnlyReason, type TableInfo } from '../lib/data.svelte';
   import { keys } from '../lib/contextmenu.svelte';
   import { crumbLabel, fkOfColumn, forwardFilters, incoming, outgoing, targetOf } from '../lib/fk';
@@ -584,7 +584,7 @@
         </button>
       {/if}
       <button class="btn primary dv-apply" type="button" disabled={counts.total === 0 || d.applying || !open} data-tip={open ? '' : m.data_ro_locked()} onclick={() => void d.apply(session.info, connectionName)}>
-        {d.applying ? m.data_applying() : m.data_apply()}
+        {d.applying ? m.data_applying() : applyEnvironmentLabel(session.info.environment)}
         {#if counts.total > 0}<span class="dv-count">{counts.total}</span>{/if}
       </button>
     </footer>
