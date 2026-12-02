@@ -606,7 +606,7 @@
   "tree_filter_by": "Filter by this column…",
   "tree_expand": "Show columns",
   "tree_collapse": "Hide columns",
-  "tree_row_title": "Click: open data · double click: new query",
+  "tree_row_title": "Double click: open data · right click: new query",
   "editor_run_statement": "Run statement",
   "editor_run_selection": "Run selection",
   "editor_comment": "Toggle comment",
@@ -3421,5 +3421,13 @@
   "settings_pointers_off": "System",
   "settings_pointer_size": "Pointer size",
   "settings_pointers_hint": "Arrow, text cursor and handles drawn in the shape and colours of the style. With high contrast or forced colours on, the system ones stay.",
-  "err_configuration_changed": "Configuration changed in CLI. Close this dialog and reload before saving."
+  "err_configuration_changed": "Configuration changed in CLI. Close this dialog and reload before saving.",
+  "tree_query_excluded": "Query excluding configured columns",
+  "settings_query_excluded": "Excluded query columns",
+  "settings_query_excluded_save": "Save",
+  "settings_query_excluded_hint": "Separate column names with commas or spaces. Applies globally to the dedicated table query action.",
+  "query_update_stale": "The selected row has changed or is not unique. Refresh the query before updating.",
+  "query_update_done": "Query result changes applied.",
+  "query_update_discard": "Discard edits",
+  "query_update_pending": "Apply or discard pending query result edits first."
 }

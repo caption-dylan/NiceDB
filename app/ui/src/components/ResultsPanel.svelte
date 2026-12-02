@@ -5,7 +5,14 @@
   import { keys, openMenu } from '../lib/contextmenu.svelte';
   import { askExport, compareResult } from '../lib/tools.svelte';
   import { untrack } from 'svelte';
-  import { driverMessage } from '../lib/api';
+  import { api, driverMessage } from '../lib/api';
+  import { queryUpdateTarget } from '../lib/query-update';
+  import { Pending } from '../lib/changeset';
+  import type { GridEdit } from '../lib/grid';
+  import { askConfirm, settle, writesOpen } from '../lib/guard.svelte';
+  import { connections } from '../lib/connections.svelte';
+  import { showToast } from '../lib/toast.svelte';
+  import { isBinaryType, isHex } from '../lib/data.svelte';
   import { tableFromSql, type CopyFormat } from '../lib/copy';
   import { layoutKey } from '../lib/grid-layout';
   import { num } from '../lib/format';
@@ -19,7 +26,7 @@
   import PlanView from './PlanView.svelte';
   import DryRunView from './DryRunView.svelte';
   import { txSummary } from '../lib/tx';
-  import { commitTx, rollbackTx, txOf, txs } from '../lib/tx.svelte';
+  import { commitTx, refreshTx, rollbackTx, txOf, txs } from '../lib/tx.svelte';
   import { registerCommands } from '../lib/palette.svelte';
   import { toggleValue, valueCommands, valueKey, valuePane, type ValueMode } from '../lib/valuepanel.svelte';
   import ValuePanel from './ValuePanel.svelte';
@@ -89,9 +96,80 @@
   }
 
   const reason = $derived(current ? whyNot(current) : null);
+  const source = $derived(sessionOf(tab));
+  const target = $derived.by(() => {
+    if (!source?.schema || !source.info.caps.editable || !dialect || !current?.done || current.error || tab.running || tab.failure || tab.dry || !tab.finished || tab.finished.cancelled || tab.results.length !== 1 || current.sourceSession !== source.info.session_id || current.sourceDatabase !== source.schema.current_database) return null;
+    return queryUpdateTarget(current.sql, current.columns, dialect, source.schema, current.sourceDatabase);
+  });
+  const changed = $derived(current?.queryChanged ?? 0);
+  const applying = $derived(current?.queryApplying ?? false);
+  const lock = () => applying || tab.running ? m.data_applying() : source?.info.environment === 'production' && !writesOpen(source.info.session_id) ? m.data_ro_locked() : target ? null : m.data_ro_nokey();
+  function stage(r: number, c: number, value: string | null): boolean {
+    if (!target || !current || lock()) return false;
+    const row = current.rows[r];
+    const col = target.fields[c];
+    if (!row || !col || target.keys.some((k) => row[k] == null)) return false;
+    if (value === null && !col.nullable) { flash(m.data_not_null({ column: col.name })); return false; }
+    if (value !== null && isBinaryType(col.type_name) && !isHex(value)) { flash(m.data_bad_hex({ column: col.name })); return false; }
+    const changes = current.queryPending ?? new Pending({ table: { namespace: target.namespace, name: target.name }, columns: target.fields.map((f) => f.name), types: target.fields.map((f) => f.type_name), key: target.keys });
+    changes.set(row, c, value);
+    current.queryPending = changes;
+    current.queryEditRev++;
+    return true;
+  }
+  const edit: GridEdit = {
+    updatesOnly: true,
+    lock,
+    cell(r, c) { void current?.queryEditRev; const row = current?.rows[r]; return row && current?.queryPending ? current.queryPending.cell(row, c) : null; },
+    row(r) { void current?.queryEditRev; const row = current?.rows[r]; const state = row && current?.queryPending?.rowState(row); return state ? { state, n: null, mark: null, note: null } : null; },
+    applied() { return false; },
+    label(r) { return String(r + 1); },
+    start(r) { const row = current?.rows[r]; return !!target && !!row && !lock() && target.keys.every((k) => row[k] != null); },
+    commit: stage,
+    setNull(r,c) { stage(r,c,null); },
+    toggleDelete() {},
+    focus() {},
+  };
+  const update = $derived.by(() => {
+    const r = current;
+    return target && r ? { table: target.table, keys: target.keys, original: (i: number) => r.rows[i] } : undefined;
+  });
+  async function applyEdits() {
+    const s = source;
+    const r = current;
+    const p = r?.queryPending;
+    if (!s || !r || !p || !target || lock() || !changed) return;
+    r.queryApplying = true;
+    try {
+      const { set } = p.build();
+      const info = s.info;
+      const preview = await api.dataPreview(info.session_id, set);
+      const counts = await api.dataEstimate(info.session_id, set);
+      if (counts.some((n) => n !== 1)) throw new Error(m.query_update_stale());
+      const answer = await askConfirm({ title: set.changes.length === 1 ? m.confirm_apply_one() : m.confirm_apply_other({ count: set.changes.length }), connection: connections.list.find((c) => c.id === info.connection_id)?.name ?? '', production: info.environment === 'production', lines: preview.statements, risks: [], note: m.confirm_tx(), action: m.confirm_apply_btn() });
+      if (answer === false || current !== r || r.queryPending !== p || source !== s || !target) return;
+      const out = await api.dataApply(info.session_id, set, answer);
+      if (out.kind === 'conflict') throw new Error(m.data_conflict({ n: out.index + 1 }));
+      if (out.kind === 'failed') throw new Error(driverMessage(out.error));
+      r.queryPending = null;
+      r.queryEditRev++;
+      // Invalidate old rows until the server refresh succeeds.
+      r.sourceSession = null;
+      if (out.held) void refreshTx(info.session_id);
+      r.queryApplying = false;
+      await sortResult(tab, r, r.sort);
+      if (r.sortError) showToast(r.sortError, null, 'error');
+      else showToast(m.query_update_done());
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : String(e), null, 'error');
+    } finally {
+      r.queryApplying = false;
+      if (s.info.environment === 'production') void settle(s.info.session_id);
+    }
+  }
 
   function sortBy(c: number, add: boolean, dir?: SortDir) {
-    if (!current || reason) return;
+    if (!current || reason || changed || applying) return;
     if (!current.done) return flash(m.sort_running());
     void sortResult(tab, current, nextSort(current.sort, c, add, dir));
   }
@@ -221,6 +299,10 @@
         <PanelRight size={14} strokeWidth={1.8} aria-hidden="true" />
         {m.vp_button()}
       </button>
+      {#if changed}
+        <button class="btn primary" type="button" disabled={applying || !!lock()} onclick={() => void applyEdits()}>{m.confirm_apply_btn()} ({changed})</button>
+        <button class="btn" type="button" disabled={applying} onclick={() => { if (current) { current.queryPending = null; current.queryEditRev++; } }}>{m.query_update_discard()}</button>
+      {/if}
       <Menu label={m.copy()} items={formats} onpick={(f) => void grid?.copy(f)} disabled={current.count === 0}>
         <ClipboardCopy size={14} strokeWidth={1.8} aria-hidden="true" />
         {m.copy()}
@@ -278,7 +360,7 @@
     {@const r = current}
     <p class="results-note limit">
       <span>{m.results_limited({ count: fmt.format(r.done?.rowLimit ?? r.count) })}</span>
-      <button class="btn ghost" type="button" disabled={tab.running} onclick={() => void loadAll(tab, r)}>{r.sorting ? m.results_loading_all() : m.results_load_all()}</button>
+      <button class="btn ghost" type="button" disabled={tab.running || !!r.queryChanged || r.queryApplying} onclick={() => void loadAll(tab, r)}>{r.sorting ? m.results_loading_all() : m.results_load_all()}</button>
     </p>
   {:else if current?.done?.truncated && !showMessages && !showPlan && !showDry}
     <p class="results-note">{m.results_truncated({ count: fmt.format(current.count) })}</p>
@@ -324,7 +406,7 @@
       {#key current}<DocView result={current} {tab} />{/key}
     {:else}
       {#key current}
-        <Grid bind:this={grid} layout={layoutKey(tab.connectionId, databaseOf(tab), tableFromSql(current.sql))} result={current} {dialect} {partial} summarize={summary?.stats ?? null} sort={current.sort} onsort={sortBy} unsortable={reason} onblocked={() => flash()} onfocus={(f) => (cell = f)} gridkey={(e) => valueKey(e, toggleValuePanel)} extra={[{ label: m.rows_compare_with(), icon: TOOL_ICON.rows, disabled: !comparable(current) || !sql, run: () => compareResult(tab, current.sql) }]} />
+        <Grid {update} edit={target ? edit : undefined} bind:this={grid} layout={layoutKey(tab.connectionId, databaseOf(tab), tableFromSql(current.sql))} result={current} {dialect} {partial} summarize={summary?.stats ?? null} sort={current.sort} onsort={sortBy} unsortable={reason} onblocked={() => flash()} onfocus={(f) => (cell = f)} gridkey={(e) => valueKey(e, toggleValuePanel)} extra={[{ label: m.rows_compare_with(), icon: TOOL_ICON.rows, disabled: !comparable(current) || !sql, run: () => compareResult(tab, current.sql) }]} />
       {/key}
       {#if withValue}
         {@const r = current}

@@ -47,6 +47,12 @@ export class ResultSet {
   done = $state.raw<Done | null>(null);
   error = $state.raw<{ error: DriverError_Serialize; position: Position | null; at: number | null; elapsed: number } | null>(null);
   readonly unsortable: Unsortable | null;
+  sourceSession: string | null = null;
+  sourceDatabase: string | null = null;
+  queryPending = $state.raw<Pending | null>(null);
+  queryEditRev = $state(0);
+  queryApplying = $state(false);
+  get queryChanged() { void this.queryEditRev; return this.queryPending?.counts.total ?? 0; }
   sort = $state.raw<SortKey[]>([]);
   sorting = $state(false);
   sortError = $state<string | null>(null);
@@ -288,6 +294,7 @@ async function switchTo(connectionId: string, database: string, key: string): Pr
 
 export async function useDatabase(tab: Tab, database: string): Promise<string | null> {
   if (tab.running || databaseOf(tab) === database) return null;
+  if (tab.results.some((r) => r.queryChanged || r.queryApplying)) return m.query_update_pending();
   const left = sessionOf(tab);
   const alone = left && left !== workspace.sessions[tab.connectionId] && !workspace.tabs.some((t) => t !== tab && sessionOf(t) === left);
   if (alone && !(await settleSessions([left.info.session_id], 'tab'))) return null;
@@ -490,6 +497,7 @@ export async function reopenClosed() {
 }
 
 export async function closeTabs(list: Tab[], label?: string) {
+  if (list.some((t) => t.results.some((r) => r.queryChanged || r.queryApplying))) { showToast(m.query_update_pending(), null, 'error'); return; }
   if (list.length === 0) return;
   if (!(await settleSessions(closedBy(list), 'tab'))) return;
   const parked = parkAll(list);
@@ -545,7 +553,11 @@ export async function disconnect(connectionId: string) {
 export function apply(tab: Tab, e: RunEvent) {
   switch (e.type) {
     case 'statement': {
-      tab.results = [...tab.results, new ResultSet(e.index, e.sql, e.from, e.to, e.unsortable ?? null)];
+      const result = new ResultSet(e.index, e.sql, e.from, e.to, e.unsortable ?? null);
+      const source = sessionOf(tab);
+      result.sourceSession = source?.info.session_id ?? null;
+      result.sourceDatabase = source?.schema?.current_database ?? null;
+      tab.results = [...tab.results, result];
       if (tab.results.length === 1) tab.activeResult = 0;
       break;
     }
@@ -710,6 +722,7 @@ export function rerunDropped(tab: Tab) {
 }
 
 export async function run(tab: Tab, scope: RunScope, dryRun = false, keepGoing = prefs.value.editor.continue_on_error) {
+  if (tab.results.some((r) => r.queryChanged || r.queryApplying)) { showToast(m.query_update_pending(), null, 'error'); return; }
   const s = sessionOf(tab);
   if (!s || tab.running) return;
   if (!(await revive(s))) return;
@@ -747,7 +760,7 @@ export async function run(tab: Tab, scope: RunScope, dryRun = false, keepGoing =
         confirm = next;
       }
     }
-    if (tab.results.some((r) => r.done?.command && /^(CREATE|ALTER|DROP)$/.test(r.done.command))) void refreshSchema(tab.connectionId, tab.database);
+    if (tab.results.some((r) => r.done?.command && /^(CREATE|ALTER|DROP|USE)$/.test(r.done.command) || /^\s*USE\b/i.test(r.sql))) await refreshSchema(tab.connectionId, tab.database);
   } catch (e) {
     tab.failure = e instanceof Error ? e.message : String(e);
     if (e instanceof ApiError && e.error.code === 'param') {
@@ -806,7 +819,7 @@ export async function confirmRun(info: SessionInfo, e: ApiError, confirm: RunCon
 
 async function runSort(tab: Tab, r: ResultSet, keys: SortKey[], allRows = r.allRows) {
   const s = sessionOf(tab);
-  if (!s || tab.running || (r.unsortable && keys.length)) return;
+  if (!s || tab.running || r.queryChanged || r.queryApplying || (r.unsortable && keys.length)) return;
   if (!(await revive(s))) return;
   const runId = crypto.randomUUID();
   const before = r.sort;
@@ -835,6 +848,8 @@ async function runSort(tab: Tab, r: ResultSet, keys: SortKey[], allRows = r.allR
           r.count = 0;
         }
         r.done = doneOf(e);
+        r.sourceSession = s.info.session_id;
+        r.sourceDatabase = s.schema?.current_database ?? null;
         r.allRows = allRows;
       } else if (e.type === 'failed') fail(driverMessage(e.error));
       else if (e.type === 'finished' && e.cancelled && !fresh) r.sort = before;

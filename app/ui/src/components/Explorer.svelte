@@ -14,11 +14,10 @@
   import { expandDatabase, hideDatabase, hideSchema, loadServer, loadedSchema, openRelation, queryOn, reloadDatabase, seedOpen, showRelationEr, showTool, showUser, tabOn, toggleDatabase, toggleKey } from '../lib/explorer.svelte';
   import { showToast } from '../lib/toast.svelte';
   import { copyDdl, showDdl } from '../lib/ddl.svelte';
-  import { browseText, hasTool, namesOf, relationalCaps, shapeOf, sqlOf } from '../lib/family';
+  import { hasTool, namesOf, relationalCaps, shapeOf, sqlOf } from '../lib/family';
   import { databaseShown, schemaShown, shownDatabases } from '../lib/visibility';
   import { activeTab, databaseOf, loadNamespace, refreshSchema, sessionFor, workspace } from '../lib/workspace.svelte';
   import { compact, tag } from '../lib/format';
-  import { selectSql } from '../lib/sqlname';
   import { m } from '../paraglide/messages';
   import type { RelationTag } from '../lib/bindings';
   import { DRIVERS } from '../lib/drivers';
@@ -347,15 +346,12 @@
       if (n.expandable) void toggle(n);
       return;
     }
-    void activate(n);
+    if (n.kind !== 'relation') void activate(n);
   }
 
-  function dblclick(n: ExNode) {
-    const p = n.path;
-    if (n.kind === 'relation' && p.database && p.namespace && p.name) {
-      const { namespace, name, database } = p;
-      void queryOn(connectionId, database, browseText(caps, name, () => selectSql(main ? sqlOf(main.info) : 'postgres', namespace, name, database)));
-    }
+  function dblclick(n: ExNode, e: MouseEvent) {
+    if (n.kind !== 'relation' || (e.target as HTMLElement).closest('.ex-chev')) return;
+    void activate(n);
   }
 
   function key(e: KeyboardEvent) {
@@ -432,7 +428,7 @@
           data-tip={n.kind === 'relation' ? (n.detail ? `${n.detail}\n${m.tree_row_title()}` : m.tree_row_title()) : n.kind === 'platform' ? m.ex_managed_tip({ product: labelOf(n) }) : n.failed ? n.label : undefined}
           onclick={(e) => click(n, e)}
           onkeydown={key}
-          ondblclick={() => dblclick(n)}
+          ondblclick={(e) => dblclick(n, e)}
           oncontextmenu={(e) => menu(e, n)}
           onfocus={() => (focus = i)}
         >

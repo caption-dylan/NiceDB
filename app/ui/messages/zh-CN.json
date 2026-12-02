@@ -605,7 +605,7 @@
   "tree_filter_by": "按此列筛选…",
   "tree_expand": "展开列",
   "tree_collapse": "收起列",
-  "tree_row_title": "单击：打开数据 · 双击：新建查询",
+  "tree_row_title": "双击：打开数据 · 右键：新建查询",
   "editor_run_statement": "运行语句",
   "editor_run_selection": "运行选中部分",
   "editor_comment": "切换注释",
@@ -3420,5 +3420,13 @@
   "settings_pointers_off": "系统",
   "settings_pointer_size": "指针大小",
   "settings_pointers_hint": "箭头、文本光标和调整手柄按当前风格的形状与配色绘制。系统开启高对比度或强制颜色时，仍使用系统指针。",
-  "err_configuration_changed": "配置已被 CLI 修改，请关闭此窗口并重新打开后再保存。"
+  "err_configuration_changed": "配置已被 CLI 修改，请关闭此窗口并重新打开后再保存。",
+  "tree_query_excluded": "查询（排除指定字段）",
+  "settings_query_excluded": "查询排除字段",
+  "settings_query_excluded_save": "保存",
+  "settings_query_excluded_hint": "使用逗号或空格分隔字段名，全局应用于表右键的排除字段查询。",
+  "query_update_stale": "数据已变化或无法唯一定位，请刷新查询后重试。",
+  "query_update_done": "查询结果更新成功。",
+  "query_update_discard": "放弃修改",
+  "query_update_pending": "请先应用或放弃查询结果中未保存的修改。"
 }

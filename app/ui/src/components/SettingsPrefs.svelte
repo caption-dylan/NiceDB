@@ -11,6 +11,10 @@
   import { api } from '../lib/api';
   import { ICON } from '../lib/icons';
   import { savePrefs } from '../lib/prefs.svelte';
+  import { queryExclusions, setQueryExclusions } from '../lib/query-exclusions.svelte';
+  let excludedDraft = $state('');
+  $effect(() => { excludedDraft = queryExclusions.text; });
+  function saveExclusions() { setQueryExclusions(excludedDraft); excludedDraft = queryExclusions.text; }
 
   let { section }: { section: 'editor' | 'results' | 'safety' | 'keys' | 'drivers' } = $props();
   import Select from './Select.svelte';
@@ -259,6 +263,12 @@
       />
     </div>
     <p class="hint">{m.settings_mask_hint()}</p>
+    <div class="setting row">
+      <label class="caps" for="excluded-query-columns">{m.settings_query_excluded()}</label>
+      <input id="excluded-query-columns" type="text" bind:value={excludedDraft} placeholder="create_time, update_time" onchange={saveExclusions} />
+      <button class="btn compact" type="button" onclick={saveExclusions}>{m.settings_query_excluded_save()}</button>
+    </div>
+    <p class="hint">{m.settings_query_excluded_hint()}</p>
   </section>
   {:else if section === 'safety'}
   <section class="pref-section" aria-labelledby="pref-safety">

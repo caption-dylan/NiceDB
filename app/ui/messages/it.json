@@ -606,7 +606,7 @@
   "tree_filter_by": "Filtra per questa colonna…",
   "tree_expand": "Mostra colonne",
   "tree_collapse": "Nascondi colonne",
-  "tree_row_title": "Clic: apri i dati · doppio clic: nuova query",
+  "tree_row_title": "Doppio clic: apri i dati · clic destro: nuova query",
   "editor_run_statement": "Esegui istruzione",
   "editor_run_selection": "Esegui selezione",
   "editor_comment": "Commenta o scommenta",
@@ -3421,5 +3421,13 @@
   "settings_pointers_off": "Di sistema",
   "settings_pointer_size": "Dimensione puntatori",
   "settings_pointers_hint": "Freccia, cursore di testo e maniglie disegnati con la forma e i colori dello stile. Con il contrasto elevato o i colori forzati del sistema restano quelli di sistema.",
-  "err_configuration_changed": "La configurazione è cambiata nella CLI. Chiudi questa finestra e ricarica prima di salvare."
+  "err_configuration_changed": "La configurazione è cambiata nella CLI. Chiudi questa finestra e ricarica prima di salvare.",
+  "tree_query_excluded": "Interroga escludendo le colonne configurate",
+  "settings_query_excluded": "Colonne escluse dalle query",
+  "settings_query_excluded_save": "Salva",
+  "settings_query_excluded_hint": "Separa i nomi delle colonne con virgole o spazi.",
+  "query_update_stale": "La riga è cambiata o non è univoca. Aggiorna la query prima di modificare.",
+  "query_update_done": "Modifiche applicate ai risultati.",
+  "query_update_discard": "Annulla modifiche",
+  "query_update_pending": "Applica o annulla prima le modifiche ai risultati."
 }

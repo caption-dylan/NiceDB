@@ -12,7 +12,7 @@ export interface UpdateRow {
 }
 
 export function renderUpdates(columns: readonly Column[], rows: readonly UpdateRow[], table: string, keys: readonly number[], dialect: Dialect): string {
-  if (!keys.length || !rows.length || keys.some((key) => !columns[key]) || rows.some((row) => !row.columns.length || row.columns.some((i) => !columns[i]) || keys.some((key) => row.original[key] === undefined))) return '';
+  if (!keys.length || !rows.length || keys.some((key) => !columns[key]) || rows.some((row) => !row.columns.length || row.columns.some((i) => !columns[i]) || keys.some((key) => row.original[key] == null))) return '';
   return rows.map((row) => {
     const set = row.columns.map((i, at) => `${quoteName(dialect, columns[i]!.name)} = ${sqlValue(dialect, row.values[at] ?? null, columns[i]!.type_name ?? null)}`);
     const where = keys.map((i) => {
