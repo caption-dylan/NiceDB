@@ -70,3 +70,29 @@ remain required.
 - Grid initial hit testing uses rendered cells and headers; blank space cannot select the last cell. Drag selection and edge scrolling require actual movement, match the initiating pointer, and clean up on cancel, lost button, window blur and unmount. Ctrl-click on macOS is treated as a secondary click.
 - Context-menu positioning ignores stale openings and pre-layout scroll notifications, and checks actual window focus before closing on blur. This is a defensive fix; the reported global right-click failure has not been reproduced in native WKWebView.
 - Verify single clicks near row/column edges, blank space, frozen columns, 90–150% zoom, deliberate rectangular selection, Shift/Command selection, column sort/reorder, mouse release outside the window, secondary click and Ctrl-click, keyboard menus, nested menus, and reopening the same table. Native visual and runtime tests remain pending.
+
+## Local macOS build performance
+
+The workspace release profile uses full LTO and one code generation unit. This
+can make the last nicedb binary compilation particularly expensive.
+
+```sh
+# Local iteration, still produces an optimized app and DMG.
+bash scripts/build-macos.sh
+# Same mode, explicitly.
+bash scripts/build-macos.sh --fast
+# Distribution build with the unchanged workspace release profile.
+bash scripts/build-macos.sh --release
+```
+
+Fast mode overrides only the release LTO, codegen units, and incremental
+settings for this script's process. It retains the release optimization level,
+panic strategy, stripping, signing and bundle locations. It may yield a larger
+or somewhat less optimized binary. The first build after changing settings or
+switching modes may recompile dependencies; subsequent builds reuse Cargo's
+normal target cache. Do not routinely run cargo clean.
+
+For UI-only work, the existing Vite development server and Tauri development
+mode avoid repackaging the release binary on every edit. Build durations and
+runtime performance still need measurement on the target Mac; no measured
+speedup is asserted.
