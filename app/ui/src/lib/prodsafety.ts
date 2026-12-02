@@ -18,7 +18,7 @@ export function confirmAnswer(mode: ConfirmMode, production: boolean, typed: str
   return mode === 'typed' ? typed.trim() : '';
 }
 
-export const asksForConfirmation = (mode: ConfirmMode, production: boolean) => !production || mode !== 'none';
+export const asksForConfirmation = (mode: ConfirmMode, production: boolean) => production && mode !== 'none';
 
 const UNLOCK_RANK: Record<UnlockMode, number> = { timed: 0, session: 1, open: 2 };
 const CONFIRM_RANK: Record<ConfirmMode, number> = { typed: 0, modal: 1, none: 2 };

@@ -10,7 +10,7 @@
   import { Pending } from '../lib/changeset';
   import type { GridEdit } from '../lib/grid';
   import { askConfirm, settle, writesOpen } from '../lib/guard.svelte';
-  import { connections } from '../lib/connections.svelte';
+  import { applyEnvironmentLabel, connections } from '../lib/connections.svelte';
   import { showToast } from '../lib/toast.svelte';
   import { isBinaryType, isHex } from '../lib/data.svelte';
   import { tableFromSql, type CopyFormat } from '../lib/copy';
@@ -143,10 +143,13 @@
     try {
       const { set } = p.build();
       const info = s.info;
-      const preview = await api.dataPreview(info.session_id, set);
       const counts = await api.dataEstimate(info.session_id, set);
       if (counts.some((n) => n !== 1)) throw new Error(m.query_update_stale());
-      const answer = await askConfirm({ title: set.changes.length === 1 ? m.confirm_apply_one() : m.confirm_apply_other({ count: set.changes.length }), connection: connections.list.find((c) => c.id === info.connection_id)?.name ?? '', production: info.environment === 'production', lines: preview.statements, risks: [], note: m.confirm_tx(), action: m.confirm_apply_btn() });
+      let answer: string | null | false = null;
+      if (info.environment === 'production') {
+        const preview = await api.dataPreview(info.session_id, set);
+        answer = await askConfirm({ title: set.changes.length === 1 ? m.confirm_apply_one() : m.confirm_apply_other({ count: set.changes.length }), connection: connections.list.find((c) => c.id === info.connection_id)?.name ?? '', production: true, lines: preview.statements, risks: [], note: m.confirm_tx(), action: m.confirm_apply_btn() });
+      }
       if (answer === false || current !== r || r.queryPending !== p || source !== s || !target) return;
       const out = await api.dataApply(info.session_id, set, answer);
       if (out.kind === 'conflict') throw new Error(m.data_conflict({ n: out.index + 1 }));
@@ -300,7 +303,7 @@
         {m.vp_button()}
       </button>
       {#if changed}
-        <button class="btn primary" type="button" disabled={applying || !!lock()} onclick={() => void applyEdits()}>{m.confirm_apply_btn()} ({changed})</button>
+        <button class="btn primary" type="button" disabled={applying || !!lock()} onclick={() => void applyEdits()}>{applying ? m.data_applying() : source ? applyEnvironmentLabel(source.info.environment) : m.data_apply()} ({changed})</button>
         <button class="btn" type="button" disabled={applying} onclick={() => { if (current) { current.queryPending = null; current.queryEditRev++; } }}>{m.query_update_discard()}</button>
       {/if}
       <Menu label={m.copy()} items={formats} onpick={(f) => void grid?.copy(f)} disabled={current.count === 0}>

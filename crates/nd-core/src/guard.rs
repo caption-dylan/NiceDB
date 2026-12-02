@@ -285,7 +285,7 @@ impl Core {
     }
 
     pub(crate) fn risk_prompt_off(&self, session: &Session) -> bool {
-        session.guarded() && self.preferences().safety.confirm_mode == ConfirmMode::None
+        !session.guarded() || self.preferences().safety.confirm_mode == ConfirmMode::None
     }
 
     pub fn write_access(&self, session_id: &str) -> Result<WriteAccess> {
