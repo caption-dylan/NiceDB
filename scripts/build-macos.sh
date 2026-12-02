@@ -41,35 +41,7 @@ if [[ -z "${APPLE_SIGNING_IDENTITY:-}" ]]; then
     local_identities="$(security find-identity -v -p codesigning |
         awk '$2 ~ /^[[:xdigit:]]+$/ && length($2) == 40 && $0 ~ /"NiceDB Local Signing"[[:space:]]*$/ {print $2}')" ||
         die 'Unable to list local signing identities.'
-    if [[ "$local_identities" == *
-# Cargo release profile or cross-platform release builds.
-if [[ "$mode" == fast ]]; then
-    export CARGO_PROFILE_RELEASE_LTO=off
-    export CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
-    export CARGO_PROFILE_RELEASE_INCREMENTAL=true
-    printf '\nFast release build: LTO off, 16 codegen units, incremental compilation.\n'
-else
-    printf '\nFull release build: workspace Cargo profile.\n'
-fi
-
-printf '\nBuilding the interface...\n'
-cd "$ROOT/app/ui"
-./node_modules/.bin/vite build
-
-printf '\nBuilding macOS application and DMG...\n'
-cd "$ROOT/app/src-tauri"
-../ui/node_modules/.bin/tauri build --bundles app,dmg \
-    --config '{"build":{"beforeBuildCommand":""},"bundle":{"active":true,"category":"DeveloperTool"}}'
-
-APP="$CARGO_TARGET_DIR/release/bundle/macos/NiceDB.app"
-codesign --verify --strict "$APP"
-printf '\nApplication signing requirement:\n'
-codesign -d -r- "$APP"
-
-printf '\nApplication: %s\nDMG directory: %s\n' \
-    "$CARGO_TARGET_DIR/release/bundle/macos/NiceDB.app" \
-    "$CARGO_TARGET_DIR/release/bundle/dmg"
-\n'* ]]; then
+    if [[ "$local_identities" == *$'\n'* ]]; then
         die 'Multiple NiceDB Local Signing identities found. Set APPLE_SIGNING_IDENTITY to the intended certificate hash.'
     elif [[ -n "$local_identities" ]]; then
         export APPLE_SIGNING_IDENTITY="$local_identities"
@@ -99,10 +71,15 @@ printf '\nBuilding the interface...\n'
 cd "$ROOT/app/ui"
 ./node_modules/.bin/vite build
 
-printf '\nBuilding macOS application and DMG (ad-hoc signature)...\n'
+printf '\nBuilding macOS application and DMG...\n'
 cd "$ROOT/app/src-tauri"
 ../ui/node_modules/.bin/tauri build --bundles app,dmg \
-    --config '{"build":{"beforeBuildCommand":""},"bundle":{"active":true,"category":"DeveloperTool","macOS":{"signingIdentity":"-"}}}'
+    --config '{"build":{"beforeBuildCommand":""},"bundle":{"active":true,"category":"DeveloperTool"}}'
+
+APP="$CARGO_TARGET_DIR/release/bundle/macos/NiceDB.app"
+codesign --verify --strict "$APP"
+printf '\nApplication signing requirement:\n'
+codesign -d -r- "$APP"
 
 printf '\nApplication: %s\nDMG directory: %s\n' \
     "$CARGO_TARGET_DIR/release/bundle/macos/NiceDB.app" \
