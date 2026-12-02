@@ -605,7 +605,7 @@
   "tree_filter_by": "按此列筛选…",
   "tree_expand": "展开列",
   "tree_collapse": "收起列",
-  "tree_row_title": "单击：打开数据 · 双击：新建查询",
+  "tree_row_title": "双击：打开数据 · 右键：新建查询",
   "editor_run_statement": "运行语句",
   "editor_run_selection": "运行选中部分",
   "editor_comment": "切换注释",

@@ -606,7 +606,7 @@
   "tree_filter_by": "Filtra per questa colonna…",
   "tree_expand": "Mostra colonne",
   "tree_collapse": "Nascondi colonne",
-  "tree_row_title": "Clic: apri i dati · doppio clic: nuova query",
+  "tree_row_title": "Doppio clic: apri i dati · clic destro: nuova query",
   "editor_run_statement": "Esegui istruzione",
   "editor_run_selection": "Esegui selezione",
   "editor_comment": "Commenta o scommenta",

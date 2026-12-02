@@ -192,7 +192,7 @@ export function relationMenu(ctx: RelationMenuContext, n: ExNode): MenuEntry[] {
     const lang = caps.language.kind;
     const rel = lang === 'partiql' ? relationIn(ctx, database, ns, name) : null;
     return [
-      { label: caps.words.table === 'key' ? m.tree_open_keys() : lang === 'cql' || lang === 'partiql' ? m.tree_open_data() : m.tree_open_documents(), icon: ICON.openData, hint: m.tree_click(), run: () => ctx.act.openData(p) },
+      { label: caps.words.table === 'key' ? m.tree_open_keys() : lang === 'cql' || lang === 'partiql' ? m.tree_open_data() : m.tree_open_documents(), icon: ICON.openData, hint: m.tree_dblclick(), run: () => ctx.act.openData(p) },
       { label: m.tree_new_query_native(), icon: ICON.newQuery, run: () => ctx.act.query(database, find) },
       rel && { label: m.ddb_builder(), icon: ICON.newQuery, run: () => openDynamoBuilder({ connectionId: ctx.connectionId, database, rel, index: null }) },
       lang === 'partiql' && { label: m.ddb_scan(), icon: ICON.newQuery, run: () => ctx.act.query(database, dynamoScan(name)) },
@@ -215,8 +215,8 @@ export function relationMenu(ctx: RelationMenuContext, n: ExNode): MenuEntry[] {
   const exclusions = excludedColumns(queryExclusions.text);
   const included = rel?.columns.filter((c) => !exclusions.has(c.name.toLowerCase())) ?? [];
   return [
-    { label: m.tree_open_data(), icon: ICON.openData, hint: m.tree_click(), run: () => ctx.act.openData(p) },
-    { label: m.tree_new_query(), icon: ICON.newQuery, hint: m.tree_dblclick(), run: () => ctx.act.query(database, select) },
+    { label: m.tree_open_data(), icon: ICON.openData, hint: m.tree_dblclick(), run: () => ctx.act.openData(p) },
+    { label: m.tree_new_query(), icon: ICON.newQuery, run: () => ctx.act.query(database, select) },
     !!rel?.columns.length && { label: m.tree_query_excluded(), icon: ICON.newQuery, disabled: !included.length, run: () => ctx.act.query(database, limitedSql(ctx.dialect, included.map((c) => quoteName(ctx.dialect, c.name)).join(', '), `FROM ${qualifiedName(ctx.dialect, ns, name, database)}`)) },
     caps.er && { label: m.tree_show_er(), icon: ICON.er, run: () => ctx.act.er(p) },
     showDdl,

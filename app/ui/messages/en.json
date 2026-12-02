@@ -606,7 +606,7 @@
   "tree_filter_by": "Filter by this column…",
   "tree_expand": "Show columns",
   "tree_collapse": "Hide columns",
-  "tree_row_title": "Click: open data · double click: new query",
+  "tree_row_title": "Double click: open data · right click: new query",
   "editor_run_statement": "Run statement",
   "editor_run_selection": "Run selection",
   "editor_comment": "Toggle comment",
