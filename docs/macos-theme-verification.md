@@ -63,3 +63,10 @@ Design guidance reviewed from public versions of frontend-design,
 macos-design-skill, apple-design-skill and unslop; these were not installed
 in the execution environment. Real rendering and toolchain verification
 remain required.
+
+## Interaction regression fixes
+
+- DataView maps the fifth style to the existing compact pager and pending-edit labels. The missing mapping would call undefined when opening a relation in macOS style.
+- Grid initial hit testing uses rendered cells and headers; blank space cannot select the last cell. Drag selection and edge scrolling require actual movement, match the initiating pointer, and clean up on cancel, lost button, window blur and unmount. Ctrl-click on macOS is treated as a secondary click.
+- Context-menu positioning ignores stale openings and pre-layout scroll notifications, and checks actual window focus before closing on blur. This is a defensive fix; the reported global right-click failure has not been reproduced in native WKWebView.
+- Verify single clicks near row/column edges, blank space, frozen columns, 90–150% zoom, deliberate rectangular selection, Shift/Command selection, column sort/reorder, mouse release outside the window, secondary click and Ctrl-click, keyboard menus, nested menus, and reopening the same table. Native visual and runtime tests remain pending.

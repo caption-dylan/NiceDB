@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { onScrollbar } from '../lib/scrollbar';
   import { ArrowDownWideNarrow, ArrowUpNarrowWide, ArrowUpRight, ChevronDown, ChevronUp, ClipboardCopy, Eraser, Filter, Link2, Lock, MoveHorizontal, Pencil, Pin, PinOff, RotateCcw, Search, Trash2, X } from '@lucide/svelte';
   import { tick } from 'svelte';
   import { api } from '../lib/api';
@@ -30,6 +29,7 @@
   const MAX_BODY = 8_000_000;
   const GUTTER_MIN = 44;
   const EDGE = 28;
+  const DRAG_THRESHOLD = 5;
   const HUGE_EDIT = 100_000;
 
   interface Props {
@@ -312,22 +312,38 @@
     const z = zoom();
     const vx = (clientX - rect.left) / z;
     const vy = (clientY - rect.top) / z;
-    const r = Math.min(count - 1, Math.max(0, Math.floor((vy - HEAD + position) / ROW)));
+    const r = Math.min(count - 1, Math.max(0, Math.floor((vy - HEAD + scroller.scrollTop * ratio) / ROW)));
     const c = Math.min(columns.length - 1, columnAt(contentX(vx)));
     const inHead = vy < HEAD && vy >= 0;
     const inGutter = vx < gutter && vx >= 0;
     return { area: inHead && inGutter ? 'corner' : inHead ? 'head' : inGutter ? 'gutter' : 'cell', r, c };
   }
 
+  // Initial clicks must hit a rendered cell, not a clamped coordinate.
+  // Blank space and scrollbars must not select the last row or column.
+  function hitSpot(e: MouseEvent): Spot | null {
+    if (!(e.target instanceof Element)) return null;
+    const el = e.target.closest<HTMLElement>('[data-grid-area]');
+    if (!el || el.closest('.grid') !== scroller) return null;
+    const area = el.dataset.gridArea as Spot['area'];
+    const r = Number(el.closest<HTMLElement>('[data-grid-row]')?.dataset.gridRow ?? 0);
+    const c = Number(el.dataset.gridCol ?? 0);
+    if ((area === 'cell' || area === 'gutter') && (r < 0 || r >= count)) return null;
+    if ((area === 'cell' || area === 'head') && (c < 0 || c >= columns.length)) return null;
+    return { area, r, c };
+  }
+
   const mods = (e: MouseEvent): S.Mods => ({ shift: e.shiftKey, toggle: e.ctrlKey || e.metaKey });
 
-  type Drag = { kind: 'cells' | 'rows' | 'cols'; x: number; y: number; x0: number; start: Spot; moved: boolean; move: boolean; click: MouseEvent | null };
+  type Drag = { kind: 'cells' | 'rows' | 'cols'; x: number; y: number; x0: number; y0: number; pointer: number; active: boolean; start: Spot; moved: boolean; move: boolean; click: MouseEvent | null };
   let drag = $state.raw<Drag | null>(null);
   let frame = 0;
+  let cancelDrag: (() => void) | null = null;
+  $effect(() => () => cancelDrag?.());
 
   function follow() {
     const d = drag;
-    if (!d) return;
+    if (!d?.active) return;
     const s = spotAt(d.x, d.y);
     if (d.kind === 'cells') {
       if (s.r !== sel.focus?.r || s.c !== sel.focus.c) sel = S.extendTo(sel, { r: s.r, c: s.c });
@@ -350,7 +366,7 @@
 
   function autoscroll() {
     const d = drag;
-    if (!d) return;
+    if (!d?.active) return;
     const rect = scroller.getBoundingClientRect();
     const z = zoom();
     const speed = (over: number) => Math.min(48, Math.max(2, over * 0.6));
@@ -373,40 +389,62 @@
   }
 
   function startDrag(e: PointerEvent, kind: Drag['kind'], start: Spot) {
-    drag = { kind, x: e.clientX, y: e.clientY, x0: e.clientX, start, moved: false, move: kind === 'cols' && !e.shiftKey && !e.ctrlKey && !e.metaKey, click: kind === 'cols' ? e : null };
-    const move = (ev: PointerEvent) => {
-      if (!drag) return;
-      drag.x = ev.clientX;
-      drag.y = ev.clientY;
-      follow();
-    };
-    const up = (ev: PointerEvent) => {
+    cancelDrag?.();
+    drag = { kind, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, pointer: e.pointerId, active: false, start, moved: false, move: kind === 'cols' && !e.shiftKey && !e.ctrlKey && !e.metaKey, click: kind === 'cols' ? e : null };
+    const finishDrag = (commit: boolean) => {
       const d = drag;
       drag = null;
       cancelAnimationFrame(frame);
+      frame = 0;
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
-      window.removeEventListener('pointercancel', up);
+      window.removeEventListener('pointercancel', cancel);
+      window.removeEventListener('blur', blur);
+      cancelDrag = null;
       const to = moving?.to;
       moving = null;
-      if (d?.move && d.moved && to !== undefined && ev.type === 'pointerup') {
+      if (!commit || !d) return;
+      if (d.move && d.moved && to !== undefined) {
         order = moveColumn(order, frozen, d.start.c, to);
         sel = S.EMPTY;
         remember();
-      } else if (d?.kind === 'cols' && !d.moved && d.click && ev.type === 'pointerup') headClick(d.start.c, d.click);
+      } else if (d.kind === 'cols' && !d.moved && d.click && !d.click.ctrlKey && !d.click.metaKey) {
+        headClick(d.start.c, d.click);
+      }
     };
+    const move = (ev: PointerEvent) => {
+      const d = drag;
+      if (!d || ev.pointerId !== d.pointer) return;
+      if (!(ev.buttons & 1)) return finishDrag(false);
+      d.x = ev.clientX;
+      d.y = ev.clientY;
+      if (!d.active) {
+        if (Math.hypot(d.x - d.x0, d.y - d.y0) < DRAG_THRESHOLD * zoom()) return;
+        d.active = true;
+        frame = requestAnimationFrame(autoscroll);
+      }
+      follow();
+    };
+    const up = (ev: PointerEvent) => {
+      if (drag?.pointer === ev.pointerId && ev.button === 0) finishDrag(true);
+    };
+    const cancel = (ev: PointerEvent) => {
+      if (drag?.pointer === ev.pointerId) finishDrag(false);
+    };
+    const blur = () => finishDrag(false);
+    cancelDrag = blur;
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
-    window.addEventListener('pointercancel', up);
-    cancelAnimationFrame(frame);
-    frame = requestAnimationFrame(autoscroll);
+    window.addEventListener('pointercancel', cancel);
+    window.addEventListener('blur', blur);
   }
 
   function onpointerdown(e: PointerEvent) {
     if (e.target instanceof Element && e.target.closest('.th-resize, .cell-input, .grid-find')) return;
-    if (onScrollbar(scroller, e.clientX, e.clientY)) return;
-    const s = spotAt(e.clientX, e.clientY);
-    if (e.target instanceof Element && e.target.closest('.fk-go') && onfollow && (e.button === 0 || e.button === 1)) {
+    const s = hitSpot(e);
+    if (!s) return;
+    const secondary = e.button === 2 || (e.button === 0 && e.ctrlKey && /Mac|iPhone|iPad/.test(navigator.platform));
+    if (!secondary && e.target instanceof Element && e.target.closest('.fk-go') && onfollow && (e.button === 0 || e.button === 1)) {
       e.preventDefault();
       if (editing) finish(true);
       sel = S.clickCell(S.EMPTY, s);
@@ -415,12 +453,13 @@
       return;
     }
     if (s.area === 'corner') {
+      if (secondary) return;
       if (e.button === 0) sel = S.all(bounds);
       e.preventDefault();
       scroller.focus({ preventScroll: true });
       return;
     }
-    if (e.button === 2) {
+    if (secondary) {
       if (s.area === 'cell' && !isSel(s.r, s.c)) sel = S.clickCell(sel, s);
       if (s.area === 'gutter' && !fullRows.some((x) => s.r >= x.r0 && s.r <= x.r1)) sel = S.clickRow(sel, s.r, bounds);
       return;
@@ -456,7 +495,8 @@
 
   function ondblclick(e: MouseEvent) {
     if (e.target instanceof Element && e.target.closest('.cell-input, .th-resize')) return;
-    const s = spotAt(e.clientX, e.clientY);
+    const s = hitSpot(e);
+    if (!s) return;
     if (onrowopen && (s.area === 'cell' || s.area === 'gutter')) {
       onrowopen(s.r);
       return;
@@ -939,8 +979,8 @@
       const y = rect.top + (HEAD + f.r * ROW - position + ROW) * z;
       return open({ x, y }, s);
     }
-    s = spotAt(e.clientX, e.clientY);
-    open(e, s);
+    const hit = hitSpot(e);
+    if (hit) open(e, hit);
   }
 
   function linkItems(r: number, c: number): MenuEntry[] {
@@ -1025,7 +1065,7 @@
   aria-label={m.results_grid()}
 >
   <div class="head" style:grid-template-columns={template} role="row">
-    <div class="gutter corner" role="columnheader" aria-label={m.grid_select_all()} data-tip={m.grid_select_all()}></div>
+    <div class="gutter corner" data-grid-area="corner" role="columnheader" aria-label={m.grid_select_all()} data-tip={m.grid_select_all()}></div>
     {#each track as t (t)}
       {#if t === 'skip'}<div class="skip" aria-hidden="true"></div>{:else}
       {@const c = t}
@@ -1033,6 +1073,9 @@
       {@const sk = sortOf(c)}
       <div
         class="th"
+
+        data-grid-area="head"
+        data-grid-col={c}
         class:frozen={c < frozen}
         class:edge={c === frozen - 1}
         class:moving={moving?.from === c}
@@ -1063,6 +1106,8 @@
         {@const rv = edit?.row(r) ?? null}
         <div
           class="tr"
+
+          data-grid-row={r}
           class:odd={r % 2 === 1}
           class:edited={rv?.state === 'edited'}
           class:new={rv?.state === 'new'}
@@ -1075,7 +1120,7 @@
           aria-rowindex={r + 2}
           data-tip={rv?.note ?? undefined}
         >
-          <div class="gutter" role="rowheader">
+          <div class="gutter" data-grid-area="gutter" role="rowheader">
             {#if rv && !edit?.readonly}<span class="mark" data-n={rv.n ?? ''}><Pencil size={11} strokeWidth={2} aria-hidden="true" /></span>{/if}
             <span class="gutter-n">{edit ? edit.label(r) : r + 1}</span>
             {#if rv?.note}<span class="sr-only">{rv.note}</span>{/if}
@@ -1089,6 +1134,9 @@
             {@const on = isSel(r, c)}
             <div
               class="td"
+
+              data-grid-area="cell"
+              data-grid-col={c}
               class:frozen={c < frozen}
               class:edge={c === frozen - 1}
               style:left={c < frozen ? `${stickAt(c)}px` : undefined}
