@@ -16,7 +16,6 @@ them from the Rust/Specta builder in a provisioned checkout:
 
 ```sh
 pnpm -C app/ui install --frozen-lockfile
-pnpm -C app/ui build
 cargo run --locked -p nicedb-app --no-default-features --example export-bindings
 pnpm -C app/ui check
 pnpm -C app/ui build
@@ -25,10 +24,23 @@ cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked -p nd-store appearance_tests
 ```
 
-If the initial frontend build is needed only for embedded assets, use the existing
-development protocol without the custom-protocol feature as shown above.
+The binding generator uses the development protocol without the custom-protocol
+feature. If your Tauri build requires embedded assets first, run
+`pnpm -C app/ui build` before invoking the generator.
 Review the generated diff: it should add the macos Style variant without changing
 the independent PdfStyle enum. Do not merge with stale bindings.
+
+## Source-level audit
+
+- Compared public `--nd-*` declarations from the shared contract, controls,
+  Listino and Registro tokens against the new theme; all are explicitly covered.
+- Checked all six light/dark and palette combinations against four base surfaces:
+  318 text/background comparisons, including the primary accent button, met
+  4.5:1 (minimum 4.57:1, based on the declared sRGB colors). This is not a
+  rendered accessibility audit; blended states and actual controls still need
+  visual testing.
+- Inspected the theme imports and scoped selectors. No changes to the four
+  existing skin files or virtualized grid row-height logic.
 
 ## Visual and interaction acceptance (not yet run)
 
