@@ -171,7 +171,7 @@
   }
 
   function pointerdown(e: PointerEvent, r: Row) {
-    if (e.button !== 0 || (e.ctrlKey && /Mac|iPhone|iPad/.test(navigator.platform)) || orgUi.renaming || !(e.target as HTMLElement).closest('.conn-name')) return;
+    if (e.button !== 0 || orgUi.renaming || !(e.target as HTMLElement).closest('.conn-name')) return;
     press = { node: nodeOf(r), label: labelOf(r), x: e.clientX, y: e.clientY, id: e.pointerId };
     window.addEventListener('pointermove', pointermove);
     window.addEventListener('pointerup', pointerup);

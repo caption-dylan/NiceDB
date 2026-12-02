@@ -1,9 +1,0 @@
-/* Loaded after shared component rules. Only the fifth style receives these rules. */
-@import './tokens.css';
-@import './contract.css';
-@import './shell.css';
-@import './sidebar.css';
-@import './workspace.css';
-@import './controls.css';
-@import './settings.css';
-@import './preview.css';

@@ -11,7 +11,6 @@ pub enum Style {
     Tavola,
     Banco,
     Listino,
-    Macos,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, specta::Type)]
@@ -302,33 +301,5 @@ impl Store {
             params![key, serde_json::to_string(value)?],
         )?;
         Ok(())
-    }
-}
-
-#[cfg(test)]
-mod appearance_tests {
-    use super::*;
-
-    #[test]
-    fn macos_style_round_trips_with_existing_style_ids() {
-        for (style, id) in [
-            (Style::Registro, "registro"),
-            (Style::Tavola, "tavola"),
-            (Style::Banco, "banco"),
-            (Style::Listino, "listino"),
-            (Style::Macos, "macos"),
-        ] {
-            let appearance = Appearance {
-                style,
-                ..Appearance::default()
-            };
-            let value = serde_json::to_value(appearance).unwrap();
-            assert_eq!(value["style"], id);
-            assert_eq!(
-                serde_json::from_value::<Appearance>(value).unwrap(),
-                appearance
-            );
-        }
-        assert_eq!(Appearance::default().style, Style::Listino);
     }
 }

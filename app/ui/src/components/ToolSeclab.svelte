@@ -57,7 +57,7 @@
     if (!report) return;
     const name = m.sec_pdf_name({ database: report.database || 'db' });
     try {
-      if (await api.reportPdf(name, pdfReport(report, meta, appearance.value.style === 'macos' ? 'listino' : appearance.value.style, getLocale()))) note = m.sec_saved({ name });
+      if (await api.reportPdf(name, pdfReport(report, meta, appearance.value.style, getLocale()))) note = m.sec_saved({ name });
     } catch (e) {
       note = errorText(e);
     }

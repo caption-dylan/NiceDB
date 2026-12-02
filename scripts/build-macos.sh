@@ -5,20 +5,6 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 
-usage() {
-    printf 'Usage: %s [--fast|--release]\n' "$0"
-    printf '  --fast     Incremental, parallel release build for local testing (default).\n'
-    printf '  --release  Use the workspace release profile for distribution.\n'
-}
-
-[[ $# -le 1 ]] || { usage >&2; exit 2; }
-case "${1:---fast}" in
-    --fast) mode=fast ;;
-    --release) mode=release ;;
-    --help|-h) usage; exit 0 ;;
-    *) usage >&2; exit 2 ;;
-esac
-
 [[ "$(uname -s)" == Darwin ]] || die 'This script requires macOS.'
 command -v node >/dev/null 2>&1 || die 'Node.js 22.12 or newer is required.'
 
@@ -33,17 +19,6 @@ fi
 command -v cargo >/dev/null 2>&1 || die 'Rust is missing. Install the toolchain specified in rust-toolchain.toml.'
 [[ -x "$ROOT/app/ui/node_modules/.bin/vite" && -x "$ROOT/app/ui/node_modules/.bin/tauri" ]] ||
     die 'UI dependencies are missing. Run: npm exec --yes --package=pnpm@11.8.0 -- pnpm -C app/ui install --frozen-lockfile'
-
-# Scope faster settings to local macOS packaging; do not change the upstream
-# Cargo release profile or cross-platform release builds.
-if [[ "$mode" == fast ]]; then
-    export CARGO_PROFILE_RELEASE_LTO=off
-    export CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
-    export CARGO_PROFILE_RELEASE_INCREMENTAL=true
-    printf '\nFast release build: LTO off, 16 codegen units, incremental compilation.\n'
-else
-    printf '\nFull release build: workspace Cargo profile.\n'
-fi
 
 printf '\nBuilding the interface...\n'
 cd "$ROOT/app/ui"
