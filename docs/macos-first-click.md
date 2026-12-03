@@ -29,3 +29,29 @@ execution environment. These changes target two identified paths; they do not
 establish that every intermittent click issue has the same cause.
 
 Reference: https://v2.tauri.app/reference/config/#acceptfirstmouse
+
+## Follow-up: clicks missed in an already focused window
+
+Workspace tabs have no drag-sort handler. Inspection found inert areas within
+visible tab surfaces, shrinkable close buttons, and unconditional scrollIntoView
+calls on tab changes and resize observations. These are plausible sources of
+missed or misdirected clicks even when the app already has focus.
+
+- Keep the native title and close buttons; the remaining tab surface selects
+  its own tab on a normal click, without intercepting the close or rename input.
+- Give the title available width and prevent the close button from shrinking.
+  On macOS, avoid moving the close control (or inactive Banco tab) on press.
+- Reveal the active tab only in its own horizontal strip after layout, defer
+  automatic scrolling during a primary pointer press, and clean up on release,
+  cancellation, window blur and unmount. Resize observations only schedule
+  work on actual width changes. Preserve manual horizontal scrolling.
+- Keep middle-click close, double-click rename, context menus, existing
+  keyboard handlers, and all close/transaction/unsaved-change guards.
+
+Additional acceptance checks: with NiceDB already focused, click tab text,
+blank space, badges and close icon at their edges; switch and close several
+short/long tabs, with horizontal overflow and concurrent result updates.
+Repeat with trackpad and mouse at all UI scales. Verify right-click, Ctrl-click,
+rename, middle-click, close confirmation, and repeated quick clicks. These are
+pending native WebView checks; the original intermittent issue is not yet
+reproduced in this environment.
