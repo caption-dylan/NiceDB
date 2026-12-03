@@ -15,6 +15,11 @@
   background-color: var(--nd-surface);
   transition: opacity var(--sp-fade, 300ms) cubic-bezier(0.4, 0, 0.6, 1);
 }
+/* Theme previews must not swallow the first click on the underlying app.
+   The window-level skip listener still dismisses a replay on input. */
+.splash[data-replay] {
+  pointer-events: none;
+}
 .sp-backdrop {
   position: absolute;
   inset: 0;

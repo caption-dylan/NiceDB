@@ -6,6 +6,25 @@
 .tab.active {
   flex-shrink: 0;
 }
+/* Keep the title and close control separate and usable at narrow tab widths. */
+.tab > button[role='tab'] {
+  flex: 1 1 auto;
+  align-self: stretch;
+  text-align: start;
+}
+.tab > .tab-close {
+  flex: none;
+}
+.tab > .tab-close > svg {
+  pointer-events: none;
+}
+/* Avoid a moving hit target while pressing the close control in WKWebView. */
+html[data-frame='macos'] .tab-close:active {
+  transform: none;
+}
+html[data-frame='macos'][data-style='banco'] .tab:not(.active):active {
+  transform: translateY(-1px);
+}
 .tab.unlocked {
   min-width: 176px;
 }

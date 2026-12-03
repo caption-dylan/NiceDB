@@ -232,18 +232,85 @@
     e.preventDefault();
   }
 
+  // Reveal the active tab only inside the horizontal strip, never while a
+  // pointer is pressed. Moving the strip between down and up can lose a click.
+  let tabPointer: number | null = null;
+  let revealPending = false;
+  let revealFrame = 0;
+
+  function revealActiveTab() {
+    revealPending = true;
+    if (tabPointer !== null || revealFrame) return;
+    revealFrame = requestAnimationFrame(() => {
+      revealFrame = 0;
+      if (tabPointer !== null) return;
+      revealPending = false;
+      const bar = tabBar;
+      const active = bar?.querySelector<HTMLElement>('.tab.active');
+      if (!bar || !active) return;
+      const bounds = bar.getBoundingClientRect();
+      const rect = active.getBoundingClientRect();
+      const scale = bounds.width / (bar.offsetWidth || 1) || 1;
+      const left = bounds.left + bar.clientLeft * scale;
+      const right = left + bar.clientWidth * scale;
+      // Leave a visible active tab alone, including during manual scrolling.
+      const delta = rect.left < left - 1 ? rect.left - left : rect.right > right + 1 ? rect.right - right : 0;
+      if (delta) bar.scrollLeft += delta / scale;
+    });
+  }
+
   $effect(() => {
     void workspace.active;
     void workspace.tabs.length;
-    tabBar?.querySelector('.tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (tabBar) revealActiveTab();
   });
   $effect(() => {
     const bar = tabBar;
     if (!bar) return;
-    const keep = new ResizeObserver(() => bar.querySelector('.tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+    let width = bar.clientWidth;
+    const keep = new ResizeObserver(() => {
+      const next = bar.clientWidth;
+      if (next === width) return;
+      width = next;
+      revealActiveTab();
+    });
+    const down = (e: PointerEvent) => {
+      if (e.isPrimary && e.button === 0) tabPointer = e.pointerId;
+    };
+    const release = (e: PointerEvent) => {
+      if (e.pointerId !== tabPointer) return;
+      tabPointer = null;
+      if (revealPending) revealActiveTab();
+    };
+    const blur = () => {
+      tabPointer = null;
+      if (revealPending) revealActiveTab();
+    };
+    bar.addEventListener('pointerdown', down, true);
+    window.addEventListener('pointerup', release, true);
+    window.addEventListener('pointercancel', release, true);
+    window.addEventListener('blur', blur);
     keep.observe(bar);
-    return () => keep.disconnect();
+    return () => {
+      keep.disconnect();
+      bar.removeEventListener('pointerdown', down, true);
+      window.removeEventListener('pointerup', release, true);
+      window.removeEventListener('pointercancel', release, true);
+      window.removeEventListener('blur', blur);
+      cancelAnimationFrame(revealFrame);
+      revealFrame = 0;
+      tabPointer = null;
+      revealPending = false;
+    };
   });
+
+  function clickTabSurface(e: MouseEvent, t: Tab) {
+    if (e.button !== 0 || e.ctrlKey && /Mac|iPhone|iPad/.test(navigator.platform)) return;
+    // The actual tab and close buttons retain their native click/keyboard
+    // handlers. Only the otherwise inert padding, badges and tint select here.
+    if (!(e.target instanceof Element) || e.target.closest('button, input')) return;
+    workspace.active = t.id;
+  }
 
   function resizeKey(e: KeyboardEvent) {
     if (e.key === 'ArrowUp') workspace.split = Math.max(0.15, workspace.split - 0.05);
@@ -257,7 +324,7 @@
   <div class="tabs" role="tablist" aria-label={m.tabs_label()} bind:this={tabBar} onwheel={tabWheel}>
     {#each workspace.tabs as t (t.id)}
       {@const open = tabOpen(t)}
-      <div class="tab" class:active={t.id === workspace.active} class:busy={t.running} class:prod={tabProd(t)} class:unlocked={!!open} class:dirty={tabEdits(t) || tabTx(t) || t.unsaved} oncontextmenu={(e) => tabMenu(e, t)} onmousedown={(e) => e.button === 1 && e.preventDefault()} onauxclick={(e) => e.button === 1 && void closeTab(t.id)} role="none">
+      <div class="tab" class:active={t.id === workspace.active} class:busy={t.running} class:prod={tabProd(t)} class:unlocked={!!open} class:dirty={tabEdits(t) || tabTx(t) || t.unsaved} onclick={(e) => clickTabSurface(e, t)} oncontextmenu={(e) => tabMenu(e, t)} onmousedown={(e) => e.button === 1 && e.preventDefault()} onauxclick={(e) => e.button === 1 && void closeTab(t.id)} role="none">
         {#if tintOf(t)}<span class="tab-tint" data-tint={tintOf(t)} aria-hidden="true"></span>{/if}
         {#if renaming === t.id}
           <input class="tab-rename" value={t.title} aria-label={m.tab_rename()} use:autoselect onkeydown={(e) => renameKey(e, t)} onblur={(e) => commitRename(e.currentTarget, t)} />
