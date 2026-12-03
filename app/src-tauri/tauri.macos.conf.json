@@ -13,7 +13,8 @@
         "decorations": true,
         "backgroundColor": "#080b0e",
         "titleBarStyle": "Overlay",
-        "hiddenTitle": true
+        "hiddenTitle": true,
+        "acceptFirstMouse": true
       }
     ]
   }

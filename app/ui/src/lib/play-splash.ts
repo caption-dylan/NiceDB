@@ -4,7 +4,7 @@ import { splashMode } from './splash';
 
 let current: { holder: HTMLElement; splash: ReturnType<typeof mount> } | null = null;
 
-export function mountSplash(): { start(): void } | null {
+export function mountSplash(replay = false): { start(): void } | null {
   const mode = splashMode(location.search, navigator.webdriver);
   if (mode === 'off') return null;
   if (current) {
@@ -16,12 +16,12 @@ export function mountSplash(): { start(): void } | null {
     holder.remove();
     if (current?.holder === holder) current = null;
   };
-  const splash = mount(Splash, { target: holder, props: { mode, onend: end } });
+  const splash = mount(Splash, { target: holder, props: { mode, onend: end, replay } });
   current = { holder, splash };
   return splash as unknown as { start(): void };
 }
 
 export function playSplash() {
-  const splash = mountSplash();
+  const splash = mountSplash(true);
   if (splash) requestAnimationFrame(() => splash.start());
 }

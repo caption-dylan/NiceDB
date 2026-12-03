@@ -8,7 +8,7 @@
   import DriverMark from './DriverMark.svelte';
   import Wordmark from './Wordmark.svelte';
 
-  let { mode, onend }: { mode: SplashMode; onend: () => void } = $props();
+  let { mode, onend, replay = false }: { mode: SplashMode; onend: () => void; replay?: boolean } = $props();
 
   let root: HTMLElement;
   let backdrop: HTMLCanvasElement;
@@ -91,7 +91,7 @@
 
 <svelte:window onresize={() => (k = fit())} />
 
-<div class="splash" bind:this={root} aria-hidden="true">
+<div class="splash" data-replay={replay ? '' : undefined} bind:this={root} aria-hidden="true">
   <canvas class="sp-backdrop" bind:this={backdrop}></canvas>
   <div class="sp-stage" style:--k={k} style:--oy="{cg.originY}px" style:--digit-h="{DIGIT_H}px">
     <div class="sp-camera" style:--d={0} style:--t={BEAT.fold}>
