@@ -55,6 +55,8 @@
   "palette_macos_3": "钢灰与青绿",
   "style_macos_studio": "macOS Studio",
   "style_macos_studio_desc": "独立内嵌文档工作台、专注编辑器与高密度数据区域。",
+  "studio_query_context": "当前查询上下文",
+
   "palette_macos_studio_1": "瓷白与鸢紫",
   "palette_macos_studio_2": "石墨与青蓝",
   "palette_macos_studio_3": "暖砂与森林绿",

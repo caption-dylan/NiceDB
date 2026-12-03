@@ -13,7 +13,13 @@ html[data-style='macos_studio'] .btn:not(:disabled, .primary, .danger, .ghost):h
 html[data-style='macos_studio'] .btn.primary:not(:disabled):hover {
   background: color-mix(in srgb, var(--nd-accent) 90%, var(--nd-accent-ink));
 }
-html[data-style='macos_studio'] .icon-btn:active { transform: none; }
+/* Stable hit targets: feedback uses color, not position. */
+html[data-style='macos_studio'] :is(.icon-btn, .btn, .results-tabs button, .tools-item, .seg button, .settings-tab, .dv-picker, .space-switch, .tab-close, .ex-row):not(:disabled):active {
+  transform: none;
+}
+html[data-style='macos_studio'] :is(.icon-btn, .tab-close, .results-tabs button, .seg button):not(:disabled):active {
+  background-color: var(--nd-sel);
+}
 html[data-style='macos_studio'] .icon-btn[aria-pressed='true'] {
   background: var(--nd-sel);
   color: var(--nd-accent-text);
@@ -71,6 +77,18 @@ html[data-style='macos_studio'] .settings-tab {
 html[data-style='macos_studio'] .settings-tab[aria-selected='true'] {
   background: var(--nd-raised);
   color: var(--nd-ink);
-  box-shadow: inset 2px 0 var(--nd-accent), inset 0 0 0 1px var(--nd-rule);
+  box-shadow: inset 0 0 0 1px var(--nd-rule);
 }
 html[data-style='macos_studio'] ::selection { background: var(--nd-sel); color: var(--nd-ink); }
+
+html[data-style='macos_studio'] :is(input, textarea, .cm-content) {
+  caret-color: var(--nd-accent);
+}
+html[data-style='macos_studio'] .field { background: var(--nd-well); }
+html[data-style='macos_studio'] .style-card[aria-checked='true'] {
+  background: var(--nd-surface-2);
+  box-shadow: inset 0 0 0 2px var(--nd-accent);
+}
+html[data-style='macos_studio'] .style-card:focus-visible {
+  outline-offset: 3px;
+}

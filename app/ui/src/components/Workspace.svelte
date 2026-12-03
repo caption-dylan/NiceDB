@@ -43,10 +43,14 @@
   import { designCommands, designOf } from '../lib/design.svelte';
   import TableDesigner from './TableDesigner.svelte';
   import DesignBar from './DesignBar.svelte';
+  import { appearance } from '../lib/appearance.svelte';
+  import StudioQueryContext from '../macos/components/StudioQueryContext.svelte';
 
   const tab = $derived(activeTab());
   const design = $derived(designOf(tab));
   const session = $derived(tab ? sessionOf(tab) : null);
+  const studio = $derived(appearance.value.style === 'macos_studio');
+  const studioConnection = $derived(studio && tab ? connections.list.find((c) => c.id === tab.connectionId)?.name ?? '' : '');
   const describe = $derived(session?.info.dialect && session.schema ? describer(session.info.session_id, session.schema, api.tableDesign) : null);
   const editorSchema = $derived(session?.schema && tab ? visibleSchema(session.schema, visibilityOf(tab.connectionId)) : null);
   const multi = (t: Tab) => (workspace.sessions[t.connectionId]?.schema?.databases.length ?? 0) > 1;
@@ -435,7 +439,10 @@
     {:else}
 
     <div class="work-body" bind:this={body} style:grid-template-rows="{workspace.split}fr 7px {1 - workspace.split}fr">
-      <div class="editor-pane">
+      <div class="editor-pane" class:studio-editor={studio}>
+        {#if studio}
+          <StudioQueryContext connection={studioConnection} database={session.database} environment={session.info.environment} />
+        {/if}
         {#key tab.id}
           <Editor
             bind:this={editor}

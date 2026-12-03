@@ -32,7 +32,7 @@ html[data-style='macos_studio'] .sidebar {
 }
 html[data-style='macos_studio'] .sidebar-head { padding-inline: 6px; }
 html[data-style='macos_studio'] .sidebar .field {
-  background: var(--studio-rail);
+  background: var(--studio-input);
 }
 html[data-style='macos_studio'] .conn-list {
   margin: 0;
@@ -50,7 +50,14 @@ html[data-style='macos_studio'] :is(.conn.on, .ex-row.active, .ex-row.on) {
   background: var(--mac-selected);
 }
 html[data-style='macos_studio'] .ex-row.active {
-  box-shadow: inset 2px 0 var(--nd-accent);
+  color: var(--nd-ink);
+  background: var(--nd-sel);
+}
+html[data-style='macos_studio'] .ex-row.active .ex-icon {
+  color: var(--nd-accent-text);
+}
+html[data-style='macos_studio'] :is(.conn-main, .ex-row, .tree-row) {
+  cursor: var(--nd-cur-default, default);
 }
 html[data-style='macos_studio'] .ex-row.active .tree-name { font-weight: 600; }
 html[data-style='macos_studio'] .ex-row.holder .tree-name {
@@ -73,3 +80,13 @@ html[data-style='macos_studio'] .display {
 }
 html[data-style='macos_studio'] .screen { padding: 28px 30px 32px; }
 html[data-style='macos_studio'] .connections { gap: 28px; }
+
+/* Chrome labels are non-selectable; inputs, SQL and grid contents are not affected. */
+html[data-style='macos_studio'] :is(.titlebar, .statusbar, .sidebar-head, .conn-group, .conn-main, .ex-row, .tabstrip) {
+  -webkit-user-select: none;
+  user-select: none;
+}
+html[data-style='macos_studio'] :is(.titlebar, .statusbar, .sidebar-head, .conn-main, .ex-row, .tabstrip) :is(input, textarea) {
+  -webkit-user-select: text;
+  user-select: text;
+}

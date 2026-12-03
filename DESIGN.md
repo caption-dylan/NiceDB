@@ -32,4 +32,14 @@
 - 执行前端 pnpm install --frozen-lockfile、pnpm check、pnpm build；Rust cargo fmt --all --check、cargo clippy --locked --workspace --all-targets -- -D warnings、nd-store 相关测试。检查 PDF/图表/启动画面等主题穷举和六套主题回归。
 - 在 macOS Tauri 中使用脱敏测试数据分别验证浅色、深色、三配色、缩放和重启；操作连接树、SQL、表格选择/修改、右键菜单、标签点击/关闭、键盘及生产安全确认。
 - 至少完成两轮真实截图审查：第一轮检查布局密度、导航/编辑器/结果层级、窗口缩放；第二轮检查选中、焦点、危险态、深浅色、弹窗及高频交互。实际截图和具体调整必须追加记录。两轮均未执行。
-- 指定 interface-design、native-feel-cross-platform-desktop、impeccable 在当前环境不可用，未声称加载或通过独立审查。
+- 本轮直接读取三项 Skill 的公开 GitHub 源文件与相关参考规范；本地 Skill 执行器和完整独立视觉审查仍不可用。
+
+## 第二次源码设计审查（公开 Skill 指导）
+
+- [interface-design](https://github.com/Dammyjay93/interface-design)：设计对象是同时管理多个环境与数据库的开发者，核心任务为定位对象、运行查询、读写结果；领域语汇是连接、会话、库、关系、结果、事务。标志性设计为紧贴编辑器的查询来源栏，用真实会话数据建立连接/数据库/环境的阅读顺序，而非通用卡片、装饰渐变或额外大标题。
+- [native-feel-cross-platform-desktop](https://github.com/yetone/native-feel-skill)：采用 T3 平台行为、T4 感知性能和 T7 肌肉记忆原则；修正按压位移、导航光标和非内容文本选择，不改窗口事件、IPC、数据业务或原生控制。未采用其额外原生架构或私有 API 建议，以遵守本项目边界。
+- [impeccable](https://github.com/pbakaus/impeccable)：按 Operate 模式及 craft-floor/polish 原则，移除圆角选中块的侧边装饰线、增强辅助文字对比度、保持选中状态可见并优先解决会造成任务中断的分页及 PDF 映射遗漏。
+- 查询来源栏仅在第六主题的查询编辑器内渲染，新增 28px 行；不改变原工作区的面板网格和 SQL 编辑器生命周期。环境取自活动会话，不取默认连接或标签名称；生产写入锁与确认逻辑仍使用原组件。
+- 本轮只做源码审查、声明颜色计算及静态检查；不构成真实视觉迭代，不宣称执行 impeccable detector 或独立审查工具。对比度测试仅覆盖声明的纯色背景，实际混合态、焦点、系统缩放和截图仍需验证。
+
+静态声明色检查：294 组比较全部达到 4.5:1，最低 4.85:1。可通过 `node scripts/check-macos-studio.mjs` 重复检查；完整构建入口为 `bash scripts/verify-macos-studio.sh`。绑定生成和真实运行在本轮未执行。

@@ -7,7 +7,7 @@
   --mac-raised: #fff;
   --mac-ink: #24232c;
   --mac-secondary: #54515e;
-  --mac-muted: #6b6876;
+  --mac-muted: #625f6d;
   --mac-rule: #dddbe4;
   --mac-edge: #b7b4c1;
   --mac-accent: #6551c1;
@@ -30,8 +30,13 @@
   --mac-selected-muted: color-mix(in srgb, var(--mac-ink) 10%, var(--mac-chrome));
   --studio-rail: color-mix(in srgb, var(--mac-chrome) 88%, var(--mac-surface));
   --studio-inset: 8px;
+  --studio-context-height: 28px;
+  --studio-space-1: 4px;
+  --studio-space-3: 12px;
+  --studio-input: color-mix(in srgb, var(--mac-surface) 85%, var(--mac-chrome));
   --nd-radius: 5px;
   --nd-radius-lg: 12px;
+  --nd-well: var(--studio-input);
   --nd-chart-1: var(--mac-accent);
   --nd-chart-2: #157c82;
   --nd-chart-3: #885516;
@@ -61,7 +66,7 @@
   --mac-raised: #353440;
   --mac-ink: #f2f0f7;
   --mac-secondary: #c6c3d1;
-  --mac-muted: #aaa6b7;
+  --mac-muted: #b8b5c5;
   --mac-rule: #45434f;
   --mac-edge: #686575;
   --mac-accent: #b4a4ff;
@@ -81,7 +86,7 @@
   --nd-chart-3: #efc17f;
   --nd-chart-4: #e5a0d1;
   --nd-chart-5: #ff9ca8;
-  --nd-chart-6: #aaa6b7;
+  --nd-chart-6: #b8b5c5;
 }
 [data-style='macos_studio'][data-theme='dark'][data-palette='2'] {
   --mac-chrome: #1d2529;
