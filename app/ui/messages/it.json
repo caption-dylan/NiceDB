@@ -53,6 +53,12 @@
   "palette_macos_1": "Acciaio e blu",
   "palette_macos_2": "Grafite",
   "palette_macos_3": "Acciaio e verde acqua",
+  "style_macos_studio": "macOS Studio",
+  "style_macos_studio_desc": "Area documenti raccolta, editor essenziale e superfici dati compatte.",
+  "palette_macos_studio_1": "Porcellana e iris",
+  "palette_macos_studio_2": "Grafite e ciano",
+  "palette_macos_studio_3": "Sabbia e verde bosco",
+
   "status_ready": "Pronto",
   "status_connections": "{count} connessioni",
   "save_failed": "Impostazioni non salvate: {detail}",

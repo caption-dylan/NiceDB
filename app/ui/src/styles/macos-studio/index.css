@@ -1,0 +1,6 @@
+/* macOS Studio — independent sixth theme, after the shared styles. */
+@import './tokens.css';
+@import './shell.css';
+@import './workspace.css';
+@import './controls.css';
+@import './preview.css';

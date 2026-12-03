@@ -53,6 +53,12 @@
   "palette_macos_1": "钢灰与蓝色",
   "palette_macos_2": "石墨灰",
   "palette_macos_3": "钢灰与青绿",
+  "style_macos_studio": "macOS Studio",
+  "style_macos_studio_desc": "独立内嵌文档工作台、专注编辑器与高密度数据区域。",
+  "palette_macos_studio_1": "瓷白与鸢紫",
+  "palette_macos_studio_2": "石墨与青蓝",
+  "palette_macos_studio_3": "暖砂与森林绿",
+
   "status_ready": "就绪",
   "status_connections": "{count} 个连接",
   "save_failed": "设置未保存：{detail}",

@@ -53,6 +53,12 @@
   "palette_macos_1": "Steel and blue",
   "palette_macos_2": "Graphite",
   "palette_macos_3": "Steel and teal",
+  "style_macos_studio": "macOS Studio",
+  "style_macos_studio_desc": "An inset document workspace, focused editor and dense data surfaces.",
+  "palette_macos_studio_1": "Porcelain and iris",
+  "palette_macos_studio_2": "Graphite and cyan",
+  "palette_macos_studio_3": "Sand and forest",
+
   "status_ready": "Ready",
   "status_connections": "{count} connections",
   "save_failed": "Settings not saved: {detail}",

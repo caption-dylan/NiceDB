@@ -4,7 +4,7 @@ import type { Appearance } from './api';
 type Style = Appearance['style'];
 type Palette = Appearance['palette'];
 
-export const styleName: Record<Style, () => string> = { registro: m.style_registro, tavola: m.style_tavola, banco: m.style_banco, listino: m.style_listino, macos: m.style_macos };
+export const styleName: Record<Style, () => string> = { registro: m.style_registro, tavola: m.style_tavola, banco: m.style_banco, listino: m.style_listino, macos: m.style_macos, macos_studio: m.style_macos_studio };
 
 export const styleDesc: Record<Style, () => string> = {
   registro: m.style_registro_desc,
@@ -12,6 +12,7 @@ export const styleDesc: Record<Style, () => string> = {
   banco: m.style_banco_desc,
   listino: m.style_listino_desc,
   macos: m.style_macos_desc,
+  macos_studio: m.style_macos_studio_desc,
 };
 
 const PALETTE_NAME: Record<`${Style}_${Palette}`, () => string> = {
@@ -30,6 +31,9 @@ const PALETTE_NAME: Record<`${Style}_${Palette}`, () => string> = {
   macos_1: m.palette_macos_1,
   macos_2: m.palette_macos_2,
   macos_3: m.palette_macos_3,
+  macos_studio_1: m.palette_macos_studio_1,
+  macos_studio_2: m.palette_macos_studio_2,
+  macos_studio_3: m.palette_macos_studio_3,
 };
 
 export const paletteName = (style: Style, palette: Palette) => PALETTE_NAME[`${style}_${palette}`]();

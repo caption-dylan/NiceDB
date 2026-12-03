@@ -1,0 +1,108 @@
+/* Semantic contract is shared with macOS; all values and visual rules are independent. */
+[data-style='macos_studio'] {
+  color-scheme: light;
+  --mac-chrome: #e9e8ed;
+  --mac-surface: #fff;
+  --mac-subtle: #f6f5f8;
+  --mac-raised: #fff;
+  --mac-ink: #24232c;
+  --mac-secondary: #54515e;
+  --mac-muted: #6b6876;
+  --mac-rule: #dddbe4;
+  --mac-edge: #b7b4c1;
+  --mac-accent: #6551c1;
+  --mac-accent-ink: #fff;
+  --mac-ok: #186745;
+  --mac-error: #ad293e;
+  --mac-warn: #885516;
+  --mac-pending: #885516;
+  --mac-prod: #ad293e;
+  --mac-keyword: #7442a5;
+  --mac-function: #255f86;
+  --mac-string: #276846;
+  --mac-number: #955321;
+  --mac-shadow: 32 28 48;
+  --mac-scrim: rgb(31 28 43 / 0.36);
+  --mac-ui: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  --mac-mono: 'SF Mono', Menlo, Consolas, 'IBM Plex Mono', monospace;
+  --mac-hover: color-mix(in srgb, var(--mac-ink) 7%, transparent);
+  --mac-selected: color-mix(in srgb, var(--mac-accent) 14%, var(--mac-surface));
+  --mac-selected-muted: color-mix(in srgb, var(--mac-ink) 10%, var(--mac-chrome));
+  --studio-rail: color-mix(in srgb, var(--mac-chrome) 88%, var(--mac-surface));
+  --studio-inset: 8px;
+  --nd-radius: 5px;
+  --nd-radius-lg: 12px;
+  --nd-chart-1: var(--mac-accent);
+  --nd-chart-2: #157c82;
+  --nd-chart-3: #885516;
+  --nd-chart-4: #a34683;
+  --nd-chart-5: #ad293e;
+  --nd-chart-6: #54515e;
+}
+[data-style='macos_studio'][data-palette='2'] {
+  --mac-chrome: #e5e9ec;
+  --mac-subtle: #f3f6f7;
+  --mac-accent: #146d83;
+  --nd-chart-2: #6551c1;
+}
+[data-style='macos_studio'][data-palette='3'] {
+  --mac-chrome: #ede8de;
+  --mac-surface: #fffcf7;
+  --mac-subtle: #f6f1e8;
+  --mac-raised: #fffcf7;
+  --mac-rule: #ddd5c7;
+  --mac-accent: #326849;
+}
+[data-style='macos_studio'][data-theme='dark'] {
+  color-scheme: dark;
+  --mac-chrome: #202027;
+  --mac-surface: #292830;
+  --mac-subtle: #2f2e38;
+  --mac-raised: #353440;
+  --mac-ink: #f2f0f7;
+  --mac-secondary: #c6c3d1;
+  --mac-muted: #aaa6b7;
+  --mac-rule: #45434f;
+  --mac-edge: #686575;
+  --mac-accent: #b4a4ff;
+  --mac-accent-ink: #222032;
+  --mac-ok: #8bd5aa;
+  --mac-error: #ff9ca8;
+  --mac-warn: #efc17f;
+  --mac-pending: #efc17f;
+  --mac-prod: #ff9ca8;
+  --mac-keyword: #d6affb;
+  --mac-function: #92caee;
+  --mac-string: #a3d5b0;
+  --mac-number: #f2c197;
+  --mac-shadow: 0 0 0;
+  --mac-scrim: rgb(0 0 0 / 0.55);
+  --nd-chart-2: #80d0d3;
+  --nd-chart-3: #efc17f;
+  --nd-chart-4: #e5a0d1;
+  --nd-chart-5: #ff9ca8;
+  --nd-chart-6: #aaa6b7;
+}
+[data-style='macos_studio'][data-theme='dark'][data-palette='2'] {
+  --mac-chrome: #1d2529;
+  --mac-surface: #252e32;
+  --mac-subtle: #2c363b;
+  --mac-raised: #334047;
+  --mac-rule: #46545a;
+  --mac-accent: #8bd6ea;
+  --nd-chart-2: #b4a4ff;
+}
+[data-style='macos_studio'][data-theme='dark'][data-palette='3'] {
+  --mac-chrome: #262820;
+  --mac-surface: #30322a;
+  --mac-subtle: #36392f;
+  --mac-raised: #414439;
+  --mac-rule: #515448;
+  --mac-accent: #a5d1a5;
+}
+@media (prefers-contrast: more) {
+  [data-style='macos_studio'] {
+    --mac-rule: var(--mac-edge);
+    --mac-muted: var(--mac-secondary);
+  }
+}

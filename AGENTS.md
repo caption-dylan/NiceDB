@@ -19,6 +19,12 @@
 - 新主题以 macOS 桌面原生视觉语言为目标，但仍使用 Svelte/CSS，不以 SwiftUI/AppKit 重写整个前端。保留系统原生窗口控制、全屏、拖动和键盘行为；真正的平台专属规则另外限定 `data-frame="macos"`。
 - 保证原有四套主题和 Windows/Linux 原有界面与功能不受影响。macOS 主题切换回官方主题后不得残留样式或事件。
 
+## 第六套主题：macOS Studio
+
+- `macos_studio`（显示名 macOS Studio）为独立第六套主题；保留四套官方主题与第五套 `macos` 的 ID、样式和默认行为。
+- 独立样式目录 `app/ui/src/styles/macos-studio/`，通过现有入口加载；仅复用第五套的语义变量映射，不继承其布局或组件规则。
+- 同样遵守主题注册、生成绑定、国际化、数据库安全、性能和原生窗口验证要求；验证范围由五套扩展为六套。设计说明见 `DESIGN.md`。
+
 ## 样式隔离和目录
 
 macOS 专属样式集中在 `app/ui/src/styles/macos/`，按实际需要创建文件，不预建空文件。例如：

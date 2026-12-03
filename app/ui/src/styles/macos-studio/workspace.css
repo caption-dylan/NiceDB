@@ -1,0 +1,91 @@
+/* Workbench hierarchy: document tabs, command band, editor, results.
+   No virtual-row, column, scroll container or editor measurement changes. */
+html[data-style='macos_studio'] .workspace {
+  grid-template-rows: 38px 40px minmax(0, 1fr);
+}
+html[data-style='macos_studio'] .workspace.bare {
+  grid-template-rows: 38px 0 minmax(0, 1fr);
+}
+html[data-style='macos_studio'] .tabstrip {
+  background: var(--nd-surface-2);
+}
+html[data-style='macos_studio'] .tabs {
+  align-items: stretch;
+  gap: 0;
+  padding-inline: 4px;
+}
+html[data-style='macos_studio'] .tab {
+  align-self: stretch;
+  height: auto;
+  min-width: 132px;
+  padding-inline: 10px 5px;
+  border-radius: 0;
+  color: var(--nd-ink-2);
+}
+html[data-style='macos_studio'] .tab:not(.active):hover {
+  background: var(--nd-hover);
+  color: var(--nd-ink);
+}
+html[data-style='macos_studio'] .tab.active {
+  background: var(--nd-surface);
+  color: var(--nd-ink);
+  box-shadow: inset 0 -2px var(--nd-accent);
+}
+html[data-style='macos_studio'] .tab.active button[role='tab'] { font-weight: 600; }
+html[data-style='macos_studio'] .tab.prod {
+  box-shadow: inset 0 2px var(--nd-prod);
+}
+html[data-style='macos_studio'] .tab.prod.active {
+  box-shadow: inset 0 2px var(--nd-prod), inset 0 -2px var(--nd-accent);
+}
+html[data-style='macos_studio'] .tab.unlocked { min-width: 176px; }
+html[data-style='macos_studio'] .tab-close { width: 22px; height: 22px; }
+html[data-style='macos_studio'] .toolbar {
+  background: var(--nd-surface);
+  gap: 6px;
+  padding-inline: 10px;
+}
+html[data-style='macos_studio'] .work-body { border-top-color: var(--nd-rule); }
+html[data-style='macos_studio'] .editor-pane { background: var(--nd-surface); }
+html[data-style='macos_studio'] .editor-pane .cm-gutters {
+  background: var(--nd-surface);
+  color: var(--nd-ink-3);
+  border-inline-end: 1px solid var(--nd-rule);
+}
+html[data-style='macos_studio'] .results-bar,
+html[data-style='macos_studio'] .dv-head,
+html[data-style='macos_studio'] .dv-bar {
+  background: var(--nd-surface-2);
+}
+html[data-style='macos_studio'] .results-tabs {
+  gap: 0;
+  align-self: stretch;
+  align-items: stretch;
+}
+html[data-style='macos_studio'] .results-tabs button {
+  height: auto;
+  border-radius: 0;
+}
+html[data-style='macos_studio'] .results-tabs button[aria-selected='true'] {
+  color: var(--nd-ink);
+  font-weight: 600;
+  background: var(--nd-surface);
+  box-shadow: inset 0 -2px var(--nd-accent);
+}
+html[data-style='macos_studio'] .results-tabs button.has-error { color: var(--nd-error); }
+html[data-style='macos_studio'] .history { background: var(--nd-surface-2); }
+html[data-style='macos_studio'] .grid {
+  background: var(--nd-surface);
+  font-variant-numeric: tabular-nums;
+  --sel-tint: transparent;
+}
+html[data-style='macos_studio'] .grid .head { background: var(--nd-surface-2); }
+html[data-style='macos_studio'] .grid .th { font-weight: 600; }
+html[data-style='macos_studio'] .grid .td.changed:not(.sel, .focus, .editing),
+html[data-style='macos_studio'] .grid .tr.new .td:not(.sel, .focus, .editing) {
+  background-color: color-mix(in srgb, var(--nd-pending) 12%, var(--nd-surface));
+}
+html[data-style='macos_studio'] .grid .td.changed .was { text-decoration: line-through; }
+html[data-style='macos_studio'] .grid .td.sel,
+html[data-style='macos_studio'] .grid .th.picked { background-color: var(--nd-sel); }
+html[data-style='macos_studio'] .grid .td.focus { box-shadow: inset 0 0 0 2px var(--nd-focus); }

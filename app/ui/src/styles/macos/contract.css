@@ -1,5 +1,5 @@
 /* The entire shared theme contract, including controls and nested previews. */
-[data-style='macos'] {
+:is([data-style='macos'], [data-style='macos_studio']) {
   --nd-font-ui: var(--mac-ui);
   --nd-font-display: var(--mac-ui);
   --nd-font-mono: var(--mac-mono);

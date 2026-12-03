@@ -1,0 +1,75 @@
+/* Document canvas: a single inset work surface, not a collection of cards.
+   Preserve the shell grid areas, native traffic lights and drag targets. */
+html[data-style='macos_studio'] .shell {
+  grid-template-rows: 48px minmax(0, 1fr) 26px;
+  background: var(--nd-chrome);
+}
+html[data-style='macos_studio'] .titlebar {
+  gap: 10px;
+  background: var(--nd-chrome);
+}
+html[data-style='macos_studio'] .titlebar-title {
+  color: var(--nd-chrome-ink);
+  font-weight: 600;
+}
+html[data-style='macos_studio'] .titlebar-sep { opacity: .6; }
+html[data-style='macos_studio'] .shell.production .titlebar {
+  box-shadow: inset 0 -2px var(--nd-prod);
+}
+html[data-style='macos_studio'] .shell:not(.wizard) > .sheet {
+  margin: 0 var(--studio-inset) 0 0;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px var(--nd-rule);
+}
+/* Clip visual paint at the document edge, not the window or popover layer. */
+html[data-style='macos_studio'] .sheet:has(.workspace) {
+  border: 1px solid var(--nd-rule);
+  box-shadow: none;
+}
+html[data-style='macos_studio'] .sidebar {
+  gap: 10px;
+  padding: 7px 10px 8px 12px;
+}
+html[data-style='macos_studio'] .sidebar-head { padding-inline: 6px; }
+html[data-style='macos_studio'] .sidebar .field {
+  background: var(--studio-rail);
+}
+html[data-style='macos_studio'] .conn-list {
+  margin: 0;
+  padding: 0;
+}
+html[data-style='macos_studio'] .conn-group {
+  padding: 14px 6px 5px;
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--nd-chrome-ink-2);
+}
+html[data-style='macos_studio'] .conn-main { gap: 7px; padding-inline: 5px; }
+html[data-style='macos_studio'] :is(.conn.on, .ex-row.active, .ex-row.on) {
+  color: var(--nd-chrome-ink);
+  background: var(--mac-selected);
+}
+html[data-style='macos_studio'] .ex-row.active {
+  box-shadow: inset 2px 0 var(--nd-accent);
+}
+html[data-style='macos_studio'] .ex-row.active .tree-name { font-weight: 600; }
+html[data-style='macos_studio'] .ex-row.holder .tree-name {
+  font: 600 11px/1.2 var(--nd-font-ui);
+  text-transform: none;
+  letter-spacing: 0;
+}
+html[data-style='macos_studio'][data-window-blur] :is(.conn.on, .ex-row.active, .ex-row.on) {
+  background: var(--mac-selected-muted);
+}
+html[data-style='macos_studio'] .statusbar { gap: 12px; }
+html[data-style='macos_studio'] .caps {
+  font: 600 11px/1.35 var(--nd-font-ui);
+  text-transform: none;
+  letter-spacing: 0;
+}
+html[data-style='macos_studio'] .display {
+  font: 650 24px/1.2 var(--nd-font-display);
+  letter-spacing: -.025em;
+}
+html[data-style='macos_studio'] .screen { padding: 28px 30px 32px; }
+html[data-style='macos_studio'] .connections { gap: 28px; }

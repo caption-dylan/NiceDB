@@ -12,6 +12,8 @@ pub enum Style {
     Banco,
     Listino,
     Macos,
+    #[serde(rename = "macos_studio")]
+    MacosStudio,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, specta::Type)]
@@ -317,6 +319,7 @@ mod appearance_tests {
             (Style::Banco, "banco"),
             (Style::Listino, "listino"),
             (Style::Macos, "macos"),
+            (Style::MacosStudio, "macos_studio"),
         ] {
             let appearance = Appearance {
                 style,

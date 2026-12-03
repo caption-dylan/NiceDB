@@ -6,7 +6,7 @@ import { configureSound } from './sound';
 const voice = (a: Appearance) =>
   configureSound({ on: a.sounds, volume: a.sound_volume, reduced: a.sound_detail === 'reduced', timbre: a.sound_timbre, gestures: a.sound_gestures, jingle: a.jingle });
 
-export const STYLES = ['registro', 'tavola', 'banco', 'listino', 'macos'] as const;
+export const STYLES = ['registro', 'tavola', 'banco', 'listino', 'macos', 'macos_studio'] as const;
 export const PALETTES = ['1', '2', '3'] as const;
 export const THEMES = ['system', 'light', 'dark'] as const;
 export const LOCALES = ['it', 'en', 'zh-CN'] as const;
