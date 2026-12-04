@@ -101,7 +101,15 @@ def main():
     pending = [a for a, parts in before.items() if target not in
                (p.lower() if p.startswith("cdhash:") else p for p in parts)]
     print(f"Partition items: {len(before)}; matched: {len(before)-len(pending)}; pending: {len(pending)}", flush=True)
-    if mode == "--dry-run" or not pending:
+    if mode == "--dry-run":
+        return 0
+    # Code 3 means only stale grants, not a native failure.
+    acl = subprocess.run([helper, "--verify-acl", app], stdin=subprocess.DEVNULL,
+                         timeout=120)
+    if acl.returncode not in (0, 3):
+        raise ValueError("ACL preflight failed; no writes attempted")
+    if acl.returncode == 0 and not pending:
+        print("ACL and partition metadata already match; no password required.")
         return 0
     if not sys.stdin.isatty() or not sys.stderr.isatty():
         raise ValueError("Apply requires an interactive terminal")
@@ -115,7 +123,33 @@ def main():
         raise ValueError("Empty password; cancelled")
     updated = 0
     try:
-        quote(password)
+        # Validate input before any write. Only the existing partition CLI
+        # path requires interactive-command quoting.
+        password_bytes = password.encode("utf-8")
+        if len(password_bytes) >= 4096 or b"\x00" in password_bytes:
+            raise ValueError("Unsupported password length or encoding")
+        if pending:
+            quote(password)
+        if current_hash(app) != cdhash.lower():
+            raise ValueError("Application changed during authorization")
+        if acl.returncode == 3:
+            print("Updating stale ACL identities with authenticated native writes...", flush=True)
+            try:
+                subprocess.run([helper, "--apply", app], input=password_bytes,
+                               check=True, timeout=300)
+            except subprocess.TimeoutExpired:
+                raise ValueError("ACL write timed out; re-run preview before retrying") from None
+            except subprocess.CalledProcessError:
+                raise ValueError("ACL write failed; see OSStatus above; no further updates attempted") from None
+            finally:
+                del password_bytes
+            after_acl = snapshot(helper, app)
+            if set(after_acl) != set(before) or any(
+                    set(after_acl[a]) != set(before[a]) for a in before):
+                raise ValueError("ACL phase changed partition metadata unexpectedly; re-run preview")
+            before = after_acl
+        else:
+            del password_bytes
         for account in pending:
             if current_hash(app) != cdhash.lower():
                 raise ValueError("Application changed during authorization")
