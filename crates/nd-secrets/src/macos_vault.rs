@@ -181,7 +181,8 @@ impl MacVault {
             Err(e) => return Err(other(e)),
         };
         if let Some(master) = cached.as_ref() {
-            let bytes = bytes.ok_or_else(|| other("credential vault missing; restore its backup"))?;
+            let bytes =
+                bytes.ok_or_else(|| other("credential vault missing; restore its backup"))?;
             return open(&bytes, master);
         }
         let stored = self.master.get(MASTER_ACCOUNT)?.map(Zeroizing::new);
@@ -217,7 +218,10 @@ impl MacVault {
         &self,
         operation: impl FnOnce(&mut Records, &[u8; KEY_LEN]) -> Result<T>,
     ) -> Result<T> {
-        let mut cached = self.cached.lock().map_err(|_| other("vault mutex poisoned"))?;
+        let mut cached = self
+            .cached
+            .lock()
+            .map_err(|_| other("vault mutex poisoned"))?;
         let _lock = self.lock()?;
         let mut records = self.load(&mut cached)?;
         let master = cached
