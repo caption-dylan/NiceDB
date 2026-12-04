@@ -32,10 +32,22 @@ jobs:
           cache: pnpm
           cache-dependency-path: app/ui/pnpm-lock.yaml
       - uses: Swatinem/rust-cache@v2
+      - name: Interface dependencies
+        working-directory: app/ui
+        run: pnpm install --frozen-lockfile
+      # Regenerate from Rust rather than trusting a stale checked-in contract.
+      # The example runs in dev mode without embedding the frontend dist.
+      - name: Generate Specta bindings
+        run: cargo run --locked -p nicedb-app --no-default-features --example export-bindings
+      - name: Generated frontend contract
+        uses: actions/upload-artifact@v4
+        with:
+          name: generated-bindings
+          path: app/ui/src/lib/bindings.ts
+          if-no-files-found: error
       - name: Interface
         working-directory: app/ui
         run: |
-          pnpm install --frozen-lockfile
           pnpm check
           pnpm build
       - name: Format

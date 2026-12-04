@@ -1,8 +1,68 @@
 # macOS local signing and Keychain access
 
-NiceDB uses the operating system Keychain for database, SSH and other saved
-credentials. The Keychain service and bundle identifier remain
-`app.nicedb.desktop`. Each credential is a separate entry.
+## Encrypted credential vault (macOS)
+
+The macOS backend stores database, SSH and other saved secrets in one
+authenticated encrypted file, `secrets.macos.v1.enc`, in the existing
+NiceDB data directory (normally `~/Library/Application Support/app.nicedb.desktop`).
+The 256-bit random master key is stored as one generic-password item:
+service `app.nicedb.desktop.vault`, account `master-key-v1`.
+The bundle identifier and legacy service remain `app.nicedb.desktop`.
+Windows and Linux keep their existing credential backends.
+
+The file uses AES-256-GCM with a fresh random 96-bit nonce for every
+write, an authenticated version header, private temporary files, atomic
+replacement, and a cross-process lock. The master key is cached in memory
+for the lifetime of the backend and its buffer is zeroized on drop.
+Ordinary macOS Keychain authorization still protects access to the master.
+No private ACL API or Mac login password is needed by the vault.
+
+### Upgrade and migrate
+
+Build, install and open the new app:
+
+```sh
+bash scripts/build-macos.sh --fast --install
+```
+
+No manual legacy authorization script is required. On first use of a
+previously saved credential, NiceDB checks the vault first; if it is not
+there, it reads that legacy Keychain item with Apple's normal permission
+prompt and commits its encrypted copy before returning the secret. The
+legacy item is kept during migration. This is lazy, not an eager migration
+of every Keychain entry. If you cancel authorization or saving fails, the
+original entry remains and access reports an error. After migration, that
+credential is read from the vault instead. Newly saved credentials go
+directly into the vault. Explicit deletion removes the legacy item too and
+persists an authenticated tombstone so stale values cannot be revived.
+
+The first access in a new process or after rebuilding can still require
+the master-key prompt. A standalone CLI may need its own master-key
+authorization; when forwarding to the GUI, it uses the GUI's shared Core.
+Temporary connection tests still use the existing in-memory backend.
+Once old credentials have been accessed successfully, ordinary vault
+reads do not need each legacy item's authorization again.
+
+### Recovery and rollback
+
+Back up the encrypted file and preserve its corresponding Keychain master
+item. Do not delete either separately. Missing, corrupt, or unauthenticated
+vault data is an error, not a request to create a replacement master key or
+silently fall back to old credentials. If initial creation is interrupted
+between master creation and file creation, restore the matching backup or
+seek recovery assistance; the app never overwrites the master automatically.
+Old builds can only read the original legacy records, which may be stale;
+new or changed vault-only values will not appear in an old build. Do not
+alternate old and new builds or delete retained legacy records until you
+have verified migration and secured a usable backup. Retained original
+records may contain obsolete passwords until explicitly removed.
+
+### Legacy signing and authorization
+
+The following instructions describe the older, per-item Keychain backend.
+They remain available for recovery, but the new vault does not require
+bulk ACL editing. The legacy script can fail on modern macOS protected
+entropy authentication; do not disable system security to make it work.
 
 An ad-hoc signature (`-`) identifies a specific build. When the binary changes,
 macOS can ask to authorize the new application again, including separate prompts
@@ -158,14 +218,16 @@ granted; existing CLI partitions are retained. Preview reports ACL and partition
 counts separately. A successful metadata check does not guarantee actual secret
 access: open NiceDB and test a connection without a password prompt.
 
-## Optional authorization after packaging
+## Legacy optional authorization after packaging
 
 ```sh
 bash scripts/build-macos.sh --fast --authorize
 bash scripts/build-macos.sh --release --authorize
 ```
 
-Without `--authorize`, the existing build-only behavior is unchanged. With it,
+Use `--install` for the new vault; it installs and launches without invoking
+private ACL editing. Without either option, the existing build-only behavior
+is unchanged. With the legacy `--authorize` option,
 use an interactive terminal and a persistent signing certificate (a different
 certificate must be selected by its 40-digit fingerprint). After packaging,
 quit NiceDB and its CLI, type INSTALL to confirm replacement of

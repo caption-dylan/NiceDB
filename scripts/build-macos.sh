@@ -6,29 +6,35 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 
 usage() {
-    printf 'Usage: %s [--fast|--release] [--authorize]\n' "$0"
+    printf 'Usage: %s [--fast|--release] [--install|--authorize]\n' "$0"
     printf '  --fast     Incremental, parallel release build for local testing (default).\n'
     printf '  --release  Use the workspace release profile for distribution.\n'
-    printf '  --authorize  Confirm installation to /Applications and run Keychain authorization.\n'
+    printf '  --install    Confirm installation to /Applications and launch (recommended).\n'
+    printf '  --authorize  Legacy: install and run old per-item Keychain authorization.\n'
 }
 
 mode=fast
 mode_set=false
 authorize=false
+install=false
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --fast|--release)
             [[ "$mode_set" == false ]] || die 'Choose only one build mode.'
             mode="${1#--}"; mode_set=true ;;
-        --authorize) authorize=true ;;
+        --install) install=true ;;
+        --authorize) authorize=true; install=true ;;
         --help|-h) usage; exit 0 ;;
         *) usage >&2; exit 2 ;;
     esac
     shift
 done
+if [[ "$install" == true ]]; then
+    [[ -t 0 && -t 2 ]] || die 'Installation requires an interactive terminal.'
+    [[ "$(id -u)" != 0 ]] || die 'Do not run installation as root.'
+fi
 if [[ "$authorize" == true ]]; then
-    [[ -t 0 && -t 2 ]] || die '--authorize requires an interactive terminal.'
-    [[ "$(id -u)" != 0 ]] || die 'Do not run --authorize as root.'
+    printf 'Warning: --authorize is a legacy option; the encrypted vault uses ordinary Keychain prompts. Prefer --install.\n' >&2
 fi
 
 [[ "$(uname -s)" == Darwin ]] || die 'This script requires macOS.'
@@ -98,7 +104,7 @@ printf '\nApplication: %s\nDMG directory: %s\n' \
     "$CARGO_TARGET_DIR/release/bundle/macos/NiceDB.app" \
     "$CARGO_TARGET_DIR/release/bundle/dmg"
 
-if [[ "$authorize" == true ]]; then
+if [[ "$install" == true ]]; then
     installed=/Applications/NiceDB.app
     printf '\nThe following optional step replaces %s with the new build.\n' "$installed"
     printf 'Quit NiceDB and nicedb-cli before continuing. No sudo will be used.\n'
@@ -117,9 +123,12 @@ if [[ "$authorize" == true ]]; then
         die "Copy failed; staging directory retained: $stage"
     /usr/bin/codesign --verify --strict "$stage/NiceDB.app" ||
         die "Staged signature invalid; staging directory retained: $stage"
-    # Check the chosen certificate and the partition parser before replacing.
-    bash "$ROOT/scripts/authorize-macos-keychain.sh" --dry-run --app "$stage/NiceDB.app" ||
-        die "Authorization preview failed; staging directory retained: $stage"
+    # The new vault needs no private ACL editing. Keep the legacy option
+    # available for explicit recovery of old Keychain entries only.
+    if [[ "$authorize" == true ]]; then
+        bash "$ROOT/scripts/authorize-macos-keychain.sh" --dry-run --app "$stage/NiceDB.app" ||
+            die "Legacy authorization preview failed; staging directory retained: $stage"
+    fi
     if [[ -e "$installed" ]]; then
         mv "$installed" "$stage/previous.app" || die "Cannot move previous app: $stage"
     fi
@@ -129,8 +138,10 @@ if [[ "$authorize" == true ]]; then
         fi
         die "Installation failed; inspect backup in $stage"
     fi
-    if ! bash "$ROOT/scripts/authorize-macos-keychain.sh" --apply --app "$installed"; then
-        die "App installed, but authorization incomplete. Previous app (if any): $stage/previous.app. Retry authorization manually."
+    if [[ "$authorize" == true ]]; then
+        if ! bash "$ROOT/scripts/authorize-macos-keychain.sh" --apply --app "$installed"; then
+            die "App installed, but legacy authorization incomplete. Previous app (if any): $stage/previous.app. Retry manually."
+        fi
     fi
     rm -rf -- "$stage"
     /usr/bin/open "$installed"

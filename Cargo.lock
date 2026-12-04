@@ -4955,10 +4955,14 @@ name = "nd-secrets"
 version = "0.3.3"
 dependencies = [
  "dbus-secret-service",
+ "hex",
  "keyring",
+ "ring",
  "serde_json",
+ "tempfile",
  "thiserror 2.0.21",
  "windows-sys 0.60.2",
+ "zeroize",
 ]
 
 [[package]]

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { ClipboardCopy, Undo2 } from '@lucide/svelte';
-  import type { SessionInfo } from '../lib/api';
+  import type { Appearance, SessionInfo } from '../lib/api';
   import { appearance } from '../lib/appearance.svelte';
   import type { Target } from '../lib/changeset';
   import type { DataTab } from '../lib/data.svelte';
@@ -8,7 +8,13 @@
 
   let { d, session }: { d: DataTab; session: SessionInfo } = $props();
 
-  const TITLE = { registro: m.data_panel_registro, tavola: m.data_panel_tavola, banco: m.data_panel_banco, listino: m.data_panel_listino };
+  const TITLE: Record<Appearance['style'], () => string> = {
+    registro: m.data_panel_registro,
+    tavola: m.data_panel_tavola,
+    banco: m.data_panel_banco,
+    listino: m.data_panel_listino,
+    macos: m.data_panel_listino,
+  };
 
   const built = $derived((void d.rev, d.pending?.build() ?? { set: null, targets: [] as Target[] }));
 

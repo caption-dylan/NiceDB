@@ -382,10 +382,7 @@ fn temporary_connection_test_does_not_persist_configuration() {
         "target": {"driver":"sqlite","path":data_file,"read_only":true}
     })
     .to_string();
-    let output = run(
-        &["connection", "test", "--stdin", "--json"],
-        Some(&payload),
-    );
+    let output = run(&["connection", "test", "--stdin", "--json"], Some(&payload));
     assert!(
         output.status.success(),
         "{}",
@@ -401,9 +398,22 @@ fn temporary_connection_test_does_not_persist_configuration() {
     let port = listener.local_addr().expect("address").port().to_string();
     let output = run(
         &[
-            "connection", "test", "--driver", "mysql", "--host", "127.0.0.1",
-            "--port", &port, "--user", "test", "--tls", "disable", "--timeout", "1",
-            "--password-stdin", "--json",
+            "connection",
+            "test",
+            "--driver",
+            "mysql",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            &port,
+            "--user",
+            "test",
+            "--tls",
+            "disable",
+            "--timeout",
+            "1",
+            "--password-stdin",
+            "--json",
         ],
         Some("DO_NOT_ECHO_THIS"),
     );
