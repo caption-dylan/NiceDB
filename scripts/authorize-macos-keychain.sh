@@ -5,13 +5,14 @@ usage() {
     cat <<'USAGE'
 Usage: bash scripts/authorize-macos-keychain.sh [--dry-run|--apply] [--app PATH]
   --dry-run   Inspect only (default).
-  --apply     Add the verified NiceDB app to matching password read ACLs.
+  --apply     Update read ACLs and append current CDHash to matching partitions.
   --app PATH  Installed NiceDB.app (default /Applications/NiceDB.app).
 Set APPLE_SIGNING_IDENTITY to the 40-digit certificate hash if using a
-certificate other than NiceDB Local Signing. No passwords are accepted.
+certificate other than NiceDB Local Signing. Password input is interactive only.
 USAGE
 }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 mode=--dry-run
 app=/Applications/NiceDB.app
 while [[ $# -gt 0 ]]; do
@@ -55,6 +56,12 @@ trap 'exit 143' TERM
 actual="$(/usr/bin/openssl dgst -sha1 "$tmp/codesign0" | awk '{print toupper($NF)}')"
 [[ "$actual" == "$identity" ]] || die 'Installed app is not signed by the selected certificate.'
 
+# Refuse ambiguous multi-architecture hashes instead of guessing a partition.
+cdhash="$(/usr/bin/codesign -dv --verbose=4 "$app" 2>&1 | awk -F= '/^CDHash=/{print $2}')" ||
+    die 'Cannot read application CDHash.'
+[[ "$cdhash" =~ ^[[:xdigit:]]{40}$ ]] || die 'Expected a single application CDHash.'
+python="$(/usr/bin/xcrun --find python3)" || die 'Python 3 from Xcode Command Line Tools is required.'
+[[ -x "$python" ]] || die 'Python 3 not available.'
 /usr/bin/xcrun --find clang >/dev/null || die 'Install Xcode Command Line Tools.'
 cat > "$tmp/authorize.m" <<'OBJC'
 #import <Foundation/Foundation.h>
@@ -258,12 +265,16 @@ int main(int argc, const char *argv[]) {
 OBJC
 /usr/bin/xcrun clang -fobjc-arc -Wall -Wextra -Wno-deprecated-declarations \
     -framework Foundation -framework Security "$tmp/authorize.m" -o "$tmp/authorize"
-printf 'App: %s\nCertificate: %s\nMode: %s\n' "$app" "$identity" "$mode"
+printf 'App: %s\nCertificate: %s\nCDHash: %s\nMode: %s\n' "$app" "$identity" "$cdhash" "$mode"
+"$python" -I "$ROOT/scripts/macos-keychain-partitions.py" --dry-run "$app" "$cdhash"
 if [[ "$mode" == --apply ]]; then
     [[ -t 0 ]] || die '--apply requires an interactive terminal.'
-    printf 'Only NiceDB password read permissions will change. macOS may ask for approval.\n'
+    printf 'Only NiceDB read ACLs and partition lists will change. macOS may ask for approval.\n'
     read -r -p 'Type YES to proceed: ' answer
     [[ "$answer" == YES ]] || die 'Cancelled.'
     /usr/bin/codesign --verify --strict "$app" || die 'App changed since verification.'
 fi
 "$tmp/authorize" "$mode" "$app"
+if [[ "$mode" == --apply ]]; then
+    "$python" -I "$ROOT/scripts/macos-keychain-partitions.py" --apply "$app" "$cdhash"
+fi
