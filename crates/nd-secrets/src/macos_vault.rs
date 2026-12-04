@@ -238,7 +238,7 @@ impl MacVault {
             records.insert(key, Some((*value).clone()));
             save(&self.path, records, master)?;
             // Migration never deletes or changes the original Keychain item.
-            Ok(Some(value.to_string()))
+            Ok(Some((*value).clone()))
         })
     }
 
@@ -334,11 +334,8 @@ mod tests {
     #[test]
     fn denied_legacy_access_never_becomes_missing_or_plaintext() -> Result<()> {
         let dir = tempfile::tempdir().map_err(other)?;
-        let vault = MacVault::with_stores(
-            dir.path(),
-            Box::new(Denied),
-            Box::new(Memory::default()),
-        );
+        let vault =
+            MacVault::with_stores(dir.path(), Box::new(Denied), Box::new(Memory::default()));
         assert!(vault.get("db").is_err());
         vault.set("db", "new-secret")?;
         assert_eq!(vault.get("db")?.as_deref(), Some("new-secret"));
