@@ -89,7 +89,19 @@ its own entry, retaining the previous trusted apps and prompt flags on both
 entries. All remaining operations keep their original trusted apps. The split
 is prepared in memory and saved only after both authorization changes succeed.
 Unsupported ACLs are reported and skipped without stopping the other items;
-owner and wildcard ACLs are never changed. The V3 partition helper separately
+owner and wildcard ACLs are never changed.
+
+A path match alone is not sufficient: Apple's implementation of
+`SecTrustedApplicationCopyData` returns the stored path, and old ad-hoc
+ACL entries at the same path can still require an obsolete CDHash. The helper
+now uses `SecTrustedApplicationValidateWithPath` to test the actual stored
+requirement against the verified app. A stale same-path entry is preserved,
+but no longer counts as authorization; the verified current app is appended
+with the existing decrypt-only policy. Each changed ACL is read back and
+validated, and all matching ACLs are checked again after partition updates.
+This is a deprecated private Security SPI resolved at runtime; if unavailable,
+the helper stops instead of treating equal paths as matching identities.
+This validation checks the on-disk identity, not an actual password read. The V3 partition helper separately
 reads only the matching records using Security Framework item references,
 account attributes and partition ACL descriptions (never requests secret data).
 It decodes the native hex-encoded partition property list, matches the exact
@@ -167,3 +179,5 @@ References:
 - https://support.apple.com/guide/keychain-access/kyca8916/mac
 - https://v2.tauri.app/distribute/sign/macos/
 - https://github.com/apple-oss-distributions/Security/blob/main/SecurityTool/macOS/security.c
+- https://github.com/apple-oss-distributions/Security/blob/main/OSX/libsecurity_keychain/lib/SecTrustedApplication.cpp
+- https://github.com/apple-oss-distributions/Security/blob/main/OSX/libsecurity_keychain/lib/SecTrustedApplicationPriv.h
