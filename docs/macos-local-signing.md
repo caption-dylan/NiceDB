@@ -81,9 +81,13 @@ The script checks the signed bundle identifier and the public leaf certificate
 against a valid local signing identity; ad-hoc builds are refused. It searches
 only generic-password records with the exact service `app.nicedb.desktop` in
 the logged-in user's file-based login keychain. It requests item references,
-not password data, and appends only the verified app to a dedicated decrypt
-ACL, retaining its other trusted apps, prompt flags and other ACL entries.
-Unsupported ACLs are reported, not rewritten. It does not change partition
+not password data, and appends only the verified app to a decrypt ACL.
+For the common mixed-operation ACL, it separates the decrypt permission into
+its own entry, retaining the previous trusted apps and prompt flags on both
+entries. All remaining operations keep their original trusted apps. The split
+is prepared in memory and saved only after both authorization changes succeed.
+Unsupported ACLs are reported and skipped without stopping the other items;
+owner and wildcard ACLs are never changed. It does not change partition
 lists, ownership, trust settings or private-key permissions. It never accepts
 a keychain password as a shell argument. The helper is compiled in a private
 temporary directory and removed on exit.
@@ -92,7 +96,9 @@ Preview is non-mutating and disables keychain interaction in the helper.
 Apply requires typing YES in an interactive terminal and may trigger native
 macOS authorization for individual ACL changes; it cannot guarantee a single
 password prompt. If a write is rejected or fails, the script stops and reports
-remaining items; earlier successful changes are retained. Re-run preview
+remaining items; earlier successful changes are retained. Skipped items and
+actual failures are counted separately, with a nonzero exit status for either.
+Re-run preview
 afterward. No matching items may indicate a different keychain or backend;
 the script intentionally does not search other keychains. CLI access is not
 granted. The existing build script remains unchanged.
