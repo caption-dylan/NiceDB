@@ -66,6 +66,13 @@ python="$(/usr/bin/xcrun --find python3)" || die 'Python 3 from Xcode Command Li
 cat > "$tmp/authorize.m" <<'OBJC'
 #import <Foundation/Foundation.h>
 #import <Security/Security.h>
+#import <dlfcn.h>
+
+// Private, deprecated Security SPI; resolve at runtime and fail closed if absent.
+// Apple's SecTrustedApplicationCopyData implementation returns the path, not
+// the stored code requirement. Equal paths are not proof of code identity.
+typedef OSStatus (*ValidateTrustedApp)(SecTrustedApplicationRef, const char *);
+static ValidateTrustedApp validateTrustedApp;
 
 // File-based login keychain only. No secret data is requested or written.
 static void report(const char *stage, OSStatus status) {
@@ -73,7 +80,7 @@ static void report(const char *stage, OSStatus status) {
 }
 
 // 0 = already trusted, 1 = pending/updated, -1 = error, -2 = unsupported.
-static int authorize(SecKeychainItemRef item, SecTrustedApplicationRef target, BOOL apply) {
+static int authorize(SecKeychainItemRef item, SecTrustedApplicationRef target, const char *appPath, BOOL apply) {
     SecAccessRef rawAccess = NULL;
     OSStatus status = SecKeychainItemCopyAccess(item, &rawAccess);
     if (status != errSecSuccess || !rawAccess) {
@@ -145,7 +152,13 @@ static int authorize(SecKeychainItemRef item, SecTrustedApplicationRef target, B
             report("Inspect existing trusted app", status);
             return -1;
         }
-        if ([data isEqualToData:targetData]) return 0;
+        if ([data isEqualToData:targetData]) {
+            // Validate the stored requirement against the verified current app.
+            // A stale grant at the same path must not count as already listed.
+            if (validateTrustedApp((__bridge SecTrustedApplicationRef)entry, appPath) == errSecSuccess)
+                return 0;
+            puts("Stale trusted application identity at the same path.");
+        }
     }
     BOOL mixed = tags.count > 1;
     if (!apply) {
@@ -196,6 +209,12 @@ static int authorize(SecKeychainItemRef item, SecTrustedApplicationRef target, B
         return -1;
     }
     if (mixed) puts("Updated mixed-operation ACL with decrypt-only split.");
+    // Read back the persisted grant; successful API return alone is not proof.
+    if (authorize(item, target, appPath, NO) != 0) {
+        fprintf(stderr, "Persisted decrypt ACL does not validate the current app; stopped.\n");
+        return -1;
+    }
+    puts("Persisted trusted application identity verified.");
     return 1;
 }
 
@@ -274,7 +293,8 @@ int main(int argc, const char *argv[]) {
         if (argc != 3) return 2;
         BOOL apply = strcmp(argv[1], "--apply") == 0;
         BOOL inspect = strcmp(argv[1], "--snapshot") == 0;
-        if (!apply && !inspect && strcmp(argv[1], "--dry-run") != 0) return 2;
+        BOOL verify = strcmp(argv[1], "--verify-acl") == 0;
+        if (!apply && !inspect && !verify && strcmp(argv[1], "--dry-run") != 0) return 2;
         if (!apply) {
             OSStatus status = SecKeychainSetUserInteractionAllowed(false);
             if (status != errSecSuccess) { report("Disable interaction for preview", status); return 1; }
@@ -290,10 +310,21 @@ int main(int argc, const char *argv[]) {
             fprintf(stderr, "Unlock the login keychain in Keychain Access, then retry.\n");
             return 1;
         }
+        if (!inspect) {
+            validateTrustedApp = (ValidateTrustedApp)dlsym(RTLD_DEFAULT, "SecTrustedApplicationValidateWithPath");
+            if (!validateTrustedApp) {
+                fprintf(stderr, "Native trusted-app validation API unavailable; refusing to infer trust from paths.\n");
+                return 1;
+            }
+        }
         SecTrustedApplicationRef rawTarget = NULL;
         status = SecTrustedApplicationCreateFromPath(argv[2], &rawTarget);
         if (status != errSecSuccess || !rawTarget) { report("Create trusted app", status); return 1; }
         id target = CFBridgingRelease(rawTarget);
+        if (!inspect && validateTrustedApp((__bridge SecTrustedApplicationRef)target, argv[2]) != errSecSuccess) {
+            fprintf(stderr, "New trusted-app identity does not validate the current app.\n");
+            return 1;
+        }
         NSDictionary *query = @{
             (__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
             (__bridge id)kSecAttrService: @"app.nicedb.desktop",
@@ -317,7 +348,7 @@ int main(int argc, const char *argv[]) {
             fflush(stdout);
             int outcome = -1;
             if (CFGetTypeID((__bridge CFTypeRef)entry) == SecKeychainItemGetTypeID())
-                outcome = authorize((__bridge SecKeychainItemRef)entry, (__bridge SecTrustedApplicationRef)target, apply);
+                outcome = authorize((__bridge SecKeychainItemRef)entry, (__bridge SecTrustedApplicationRef)target, argv[2], apply);
             if (outcome == 0) existing++;
             else if (outcome == 1) changed++;
             else if (outcome == -2) skipped++;
@@ -331,7 +362,10 @@ int main(int argc, const char *argv[]) {
                (unsigned long)existing, apply ? "Updated" : "Pending",
                (unsigned long)changed, (unsigned long)skipped, (unsigned long)failed,
                (unsigned long)(items.count - processed));
-        return (failed || skipped) ? 1 : 0;
+        if (verify && changed) {
+            fprintf(stderr, "Final ACL verification failed: %lu items still require authorization.\n", (unsigned long)changed);
+        }
+        return (failed || skipped || (verify && changed)) ? 1 : 0;
     }
 }
 OBJC
@@ -349,4 +383,7 @@ fi
 "$tmp/authorize" "$mode" "$app"
 if [[ "$mode" == --apply ]]; then
     "$python" -I "$ROOT/scripts/macos-keychain-partitions.py" --apply "$app" "$cdhash" "$tmp/authorize"
+    printf '\nVerifying persisted trusted application identities after partition updates...\n'
+    "$tmp/authorize" --verify-acl "$app"
+    printf 'ACL and partition metadata verified. Test actual NiceDB access.\n'
 fi
