@@ -113,11 +113,15 @@ It does not change ownership, trust settings or private-key permissions.
 The ACL helper is compiled in a private temporary directory and removed on exit.
 
 Preview is non-mutating and disables keychain interaction in the helper.
-Apply requires typing YES in an interactive terminal. The existing ACL phase
-may still trigger native macOS approval. The partition phase requests the login
-Keychain password once with hidden input, only when changes are needed. It uses
-Apple's `security -i` interactive command input over a private stdin pipe, not
-a password in process arguments, environment variables, shell history or files.
+Apply requires typing YES in an interactive terminal. The ACL and partition
+preflight determines whether changes are needed; when necessary the coordinator
+requests the login Keychain password once with hidden input. The ACL helper
+uses `SecKeychainItemSetAccessWithPassword`, a deprecated private Security SPI
+resolved at runtime. It receives the password via a private stdin pipe and
+passes it to macOS for authorization, not to a GUI automation tool. The helper
+clears its password buffer on normal exit. The partition phase reuses the same
+input with Apple's `security -i` over private stdin. No password is passed in
+process arguments, environment variables, shell history or files.
 No subprocess output containing the command is displayed. The password exists
 in process memory during the operation; secure erasure is not guaranteed.
 The metadata scan disables system interaction in the read-only helper and
@@ -129,8 +133,10 @@ re-run preview before retrying because a write might already have completed.
 Every update is checked against a fresh metadata snapshot, including preservation
 of other NiceDB partitions; an unexpected result aborts the batch. The helper
 checks the CDHash before each update. Quit NiceDB and its CLI before applying.
-Native authorization prompts may still occur; one password prompt for the whole
-workflow is not guaranteed. If a write is rejected or fails, the script stops and reports
+The native ACL helper disables UI in all modes and does not fall back to
+per-item confirmation. If the private API is unavailable or authentication
+fails, it stops rather than attempting unauthenticated writes. Native behavior
+still requires macOS testing. If a write is rejected or fails, the script stops and reports
 remaining items; earlier successful changes are retained. Skipped items and
 actual failures are counted separately, with a nonzero exit status for either.
 Re-run preview
@@ -181,3 +187,5 @@ References:
 - https://github.com/apple-oss-distributions/Security/blob/main/SecurityTool/macOS/security.c
 - https://github.com/apple-oss-distributions/Security/blob/main/OSX/libsecurity_keychain/lib/SecTrustedApplication.cpp
 - https://github.com/apple-oss-distributions/Security/blob/main/OSX/libsecurity_keychain/lib/SecTrustedApplicationPriv.h
+
+- https://github.com/apple-oss-distributions/Security/blob/main/OSX/libsecurity_keychain/lib/SecKeychainItemPriv.h
