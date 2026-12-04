@@ -579,16 +579,24 @@ pub fn validate(args: &Args) -> Result<()> {
             if temporary_test(args) {
                 args.validate(
                     &[
-                        "driver", "name", "host", "port", "database", "user", "tls", "file",
-                        "concurrency", "timeout",
+                        "driver",
+                        "name",
+                        "host",
+                        "port",
+                        "database",
+                        "user",
+                        "tls",
+                        "file",
+                        "concurrency",
+                        "timeout",
                     ],
                     INPUT_FLAGS,
                 )?;
-                if args.get("driver").is_none()
-                    && args.get("file").is_none()
-                    && !args.has("stdin")
+                if args.get("driver").is_none() && args.get("file").is_none() && !args.has("stdin")
                 {
-                    return Err(Error::input("choose --id, --all, --driver, --stdin or --file"));
+                    return Err(Error::input(
+                        "choose --id, --all, --driver, --stdin or --file",
+                    ));
                 }
             } else {
                 args.validate(&["id", "concurrency", "timeout"], &["all"])?;
@@ -619,14 +627,18 @@ pub fn validate(args: &Args) -> Result<()> {
 }
 
 pub fn needs_store(args: &Args) -> bool {
-    !temporary_test(args) && !matches!(
-        args.command
-            .iter()
-            .map(String::as_str)
-            .collect::<Vec<_>>()
-            .as_slice(),
-        ["help" | "version"] | ["config", "path"] | ["driver", "list"] | ["connection", "parse"]
-    )
+    !temporary_test(args)
+        && !matches!(
+            args.command
+                .iter()
+                .map(String::as_str)
+                .collect::<Vec<_>>()
+                .as_slice(),
+            ["help" | "version"]
+                | ["config", "path"]
+                | ["driver", "list"]
+                | ["connection", "parse"]
+        )
 }
 
 pub fn modifies(args: &Args) -> bool {
