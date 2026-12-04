@@ -149,11 +149,7 @@ impl MacVault {
         )
     }
 
-    fn with_stores(
-        dir: &Path,
-        legacy: Box<dyn SecretStore>,
-        master: Box<dyn SecretStore>,
-    ) -> Self {
+    fn with_stores(dir: &Path, legacy: Box<dyn SecretStore>, master: Box<dyn SecretStore>) -> Self {
         Self {
             path: dir.join("secrets.macos.v1.enc"),
             lock_path: dir.join("secrets.macos.v1.lock"),
@@ -203,7 +199,7 @@ impl MacVault {
                 SystemRandom::new()
                     .fill(&mut *master)
                     .map_err(|_| other("system randomness unavailable"))?;
-                let encoded = Zeroizing::new(hex::encode(&*master));
+                let encoded = Zeroizing::new(hex::encode(&master[..]));
                 self.master.set(MASTER_ACCOUNT, &encoded)?;
                 let records = Records::default();
                 // A failed initial write leaves the master intact; never
@@ -224,7 +220,9 @@ impl MacVault {
         let mut cached = self.cached.lock().map_err(|_| other("vault mutex poisoned"))?;
         let _lock = self.lock()?;
         let mut records = self.load(&mut cached)?;
-        let master = cached.as_ref().ok_or_else(|| other("vault master unavailable"))?;
+        let master = cached
+            .as_ref()
+            .ok_or_else(|| other("vault master unavailable"))?;
         operation(&mut records, master)
     }
 
@@ -237,7 +235,7 @@ impl MacVault {
                 return Ok(None);
             };
             let value = Zeroizing::new(value);
-            records.insert(key, Some(value.to_string()));
+            records.insert(key, Some((*value).clone()));
             save(&self.path, records, master)?;
             // Migration never deletes or changes the original Keychain item.
             Ok(Some(value.to_string()))
@@ -253,11 +251,12 @@ impl MacVault {
 
     pub(crate) fn delete(&self, key: &str) -> Result<()> {
         self.access(|records, master| {
-            // Explicit user deletion is different from migration. Remove the
-            // old copy too, and persist a tombstone to prevent fallback.
-            self.legacy.delete(key)?;
+            // Explicit user deletion is different from migration. Persist a
+            // tombstone first; if legacy deletion fails, report the error
+            // without letting a later get resurrect the old secret.
             records.insert(key, None);
-            save(&self.path, records, master)
+            save(&self.path, records, master)?;
+            self.legacy.delete(key)
         })
     }
 }
@@ -271,11 +270,8 @@ mod tests {
         let dir = tempfile::tempdir().map_err(other)?;
         let legacy = Memory::default();
         legacy.set("db", "old-secret")?;
-        let vault = MacVault::with_stores(
-            dir.path(),
-            Box::new(legacy),
-            Box::new(Memory::default()),
-        );
+        let vault =
+            MacVault::with_stores(dir.path(), Box::new(legacy), Box::new(Memory::default()));
         Ok((dir, vault))
     }
 
@@ -303,7 +299,11 @@ mod tests {
         vault.set("db", "new-secret")?;
         let second = std::fs::read(&vault.path).map_err(other)?;
         assert_ne!(first, second);
-        assert!(!second.windows(b"new-secret".len()).any(|w| w == b"new-secret"));
+        assert!(
+            !second
+                .windows(b"new-secret".len())
+                .any(|w| w == b"new-secret")
+        );
         let mut damaged = second;
         if let Some(last) = damaged.last_mut() {
             *last ^= 1;
@@ -312,6 +312,39 @@ mod tests {
         assert!(vault.get("db").is_err());
         assert!(vault.set("db", "replacement").is_err());
         assert_eq!(std::fs::read(&vault.path).map_err(other)?, damaged);
+        Ok(())
+    }
+
+    struct Denied;
+
+    impl SecretStore for Denied {
+        fn get(&self, _: &str) -> Result<Option<String>> {
+            Err(other("authorization denied"))
+        }
+
+        fn set(&self, _: &str, _: &str) -> Result<()> {
+            Err(other("authorization denied"))
+        }
+
+        fn delete(&self, _: &str) -> Result<()> {
+            Err(other("authorization denied"))
+        }
+    }
+
+    #[test]
+    fn denied_legacy_access_never_becomes_missing_or_plaintext() -> Result<()> {
+        let dir = tempfile::tempdir().map_err(other)?;
+        let vault = MacVault::with_stores(
+            dir.path(),
+            Box::new(Denied),
+            Box::new(Memory::default()),
+        );
+        assert!(vault.get("db").is_err());
+        vault.set("db", "new-secret")?;
+        assert_eq!(vault.get("db")?.as_deref(), Some("new-secret"));
+        // A failed legacy delete still leaves a durable tombstone.
+        assert!(vault.delete("db").is_err());
+        assert_eq!(vault.get("db")?, None);
         Ok(())
     }
 
