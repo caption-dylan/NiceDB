@@ -67,6 +67,16 @@ cat > "$tmp/authorize.m" <<'OBJC'
 #import <Foundation/Foundation.h>
 #import <Security/Security.h>
 #import <dlfcn.h>
+#import <string.h>
+#import <stdlib.h>
+#import <unistd.h>
+
+// Explicit user-supplied login Keychain credentials, never argv or environment.
+typedef OSStatus (*SetAccessWithPassword)(SecKeychainItemRef, SecAccessRef, UInt32, const void *);
+static SetAccessWithPassword setAccessWithPassword;
+static unsigned char loginPassword[4096];
+static size_t loginPasswordLength;
+static void clearLoginPassword(void) { explicit_bzero(loginPassword, sizeof(loginPassword)); }
 
 // Private, deprecated Security SPI; resolve at runtime and fail closed if absent.
 // Apple's SecTrustedApplicationCopyData implementation returns the path, not
@@ -203,7 +213,8 @@ static int authorize(SecKeychainItemRef item, SecTrustedApplicationRef target, c
                                    (__bridge CFStringRef)description, prompt);
     }
     if (status == errSecSuccess)
-        status = SecKeychainItemSetAccess(item, (__bridge SecAccessRef)access);
+        status = setAccessWithPassword(item, (__bridge SecAccessRef)access,
+                                       (UInt32)loginPasswordLength, loginPassword);
     if (status != errSecSuccess) {
         report("Save decrypt ACL", status);
         return -1;
@@ -295,9 +306,23 @@ int main(int argc, const char *argv[]) {
         BOOL inspect = strcmp(argv[1], "--snapshot") == 0;
         BOOL verify = strcmp(argv[1], "--verify-acl") == 0;
         if (!apply && !inspect && !verify && strcmp(argv[1], "--dry-run") != 0) return 2;
-        if (!apply) {
-            OSStatus status = SecKeychainSetUserInteractionAllowed(false);
-            if (status != errSecSuccess) { report("Disable interaction for preview", status); return 1; }
+        // Do not fall back to per-item dialogs in any mode.
+        OSStatus interaction = SecKeychainSetUserInteractionAllowed(false);
+        if (interaction != errSecSuccess) { report("Disable Keychain interaction", interaction); return 1; }
+        if (apply) {
+            setAccessWithPassword = (SetAccessWithPassword)dlsym(RTLD_DEFAULT, "SecKeychainItemSetAccessWithPassword");
+            if (!setAccessWithPassword) {
+                fprintf(stderr, "Password-based ACL API unavailable; stopped without changing ACLs.\n");
+                return 1;
+            }
+            if (isatty(STDIN_FILENO) || atexit(clearLoginPassword) != 0) {
+                fprintf(stderr, "Expected private password input pipe.\n"); return 1;
+            }
+            loginPasswordLength = fread(loginPassword, 1, sizeof(loginPassword), stdin);
+            if (ferror(stdin) || !feof(stdin) || loginPasswordLength == 0 ||
+                memchr(loginPassword, 0, loginPasswordLength)) {
+                fprintf(stderr, "Invalid password input.\n"); return 1;
+            }
         }
         NSString *login = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Keychains/login.keychain-db"];
         SecKeychainRef rawKeychain = NULL;
@@ -365,7 +390,8 @@ int main(int argc, const char *argv[]) {
         if (verify && changed) {
             fprintf(stderr, "Final ACL verification failed: %lu items still require authorization.\n", (unsigned long)changed);
         }
-        return (failed || skipped || (verify && changed)) ? 1 : 0;
+        if (failed || skipped) return 1;
+        return verify && changed ? 3 : 0;
     }
 }
 OBJC
@@ -375,13 +401,14 @@ printf 'App: %s\nCertificate: %s\nCDHash: %s\nMode: %s\n' "$app" "$identity" "$c
 "$python" -I "$ROOT/scripts/macos-keychain-partitions.py" --dry-run "$app" "$cdhash" "$tmp/authorize"
 if [[ "$mode" == --apply ]]; then
     [[ -t 0 ]] || die '--apply requires an interactive terminal.'
-    printf 'Only NiceDB read ACLs and partition lists will change. macOS may ask for approval.\n'
+    printf 'Only NiceDB read ACLs and partition lists will change. Enter your login Keychain password once when prompted.\n'
     read -r -p 'Type YES to proceed: ' answer
     [[ "$answer" == YES ]] || die 'Cancelled.'
     /usr/bin/codesign --verify --strict "$app" || die 'App changed since verification.'
 fi
-"$tmp/authorize" "$mode" "$app"
-if [[ "$mode" == --apply ]]; then
+if [[ "$mode" == --dry-run ]]; then
+    "$tmp/authorize" --dry-run "$app"
+else
     "$python" -I "$ROOT/scripts/macos-keychain-partitions.py" --apply "$app" "$cdhash" "$tmp/authorize"
     printf '\nVerifying persisted trusted application identities after partition updates...\n'
     "$tmp/authorize" --verify-acl "$app"
