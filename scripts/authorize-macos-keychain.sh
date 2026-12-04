@@ -65,7 +65,7 @@ static void report(const char *stage, OSStatus status) {
     fprintf(stderr, "%s: OSStatus %d\n", stage, (int)status);
 }
 
-// 0 = already trusted, 1 = pending/updated, -1 = unsupported or failed.
+// 0 = already trusted, 1 = pending/updated, -1 = error, -2 = unsupported.
 static int authorize(SecKeychainItemRef item, SecTrustedApplicationRef target, BOOL apply) {
     SecAccessRef rawAccess = NULL;
     OSStatus status = SecKeychainItemCopyAccess(item, &rawAccess);
@@ -85,19 +85,25 @@ static int authorize(SecKeychainItemRef item, SecTrustedApplicationRef target, B
     for (id entry in acls) {
         NSArray *tags = CFBridgingRelease(SecACLCopyAuthorizations((__bridge SecACLRef)entry));
         if ([tags containsObject:(__bridge id)kSecACLAuthorizationDecrypt]) {
-            // Never widen permissions on a mixed-operation ACL.
-            if (tags.count != 1) {
-                fprintf(stderr, "Mixed-operation decrypt ACL; skipped.\n");
-                return -1;
-            }
             [decryptACLs addObject:entry];
         }
     }
     if (decryptACLs.count != 1) {
         fprintf(stderr, "Expected exactly one decrypt ACL; skipped.\n");
-        return -1;
+        return -2;
     }
     SecACLRef acl = (__bridge SecACLRef)decryptACLs[0];
+    NSArray *tags = CFBridgingRelease(SecACLCopyAuthorizations(acl));
+    if (!tags || ![tags containsObject:(__bridge id)kSecACLAuthorizationDecrypt]) {
+        fprintf(stderr, "Cannot inspect decrypt authorization tags.\n");
+        return -1;
+    }
+    // Never alter an owner or wildcard ACL. Keep other operations intact.
+    if ([tags containsObject:(__bridge id)kSecACLAuthorizationChangeACL] ||
+        [tags containsObject:(__bridge id)kSecACLAuthorizationAny]) {
+        fprintf(stderr, "Owner or wildcard decrypt ACL; skipped.\n");
+        return -2;
+    }
     CFArrayRef rawApps = NULL;
     CFStringRef rawDescription = NULL;
     SecKeychainPromptSelector prompt = 0;
@@ -111,7 +117,7 @@ static int authorize(SecKeychainItemRef item, SecTrustedApplicationRef target, B
     // NULL means unrestricted, not an empty trusted-app list. Do not alter it.
     if (!apps) {
         fprintf(stderr, "Unrestricted existing ACL; left unchanged.\n");
-        return -1;
+        return -2;
     }
     CFDataRef rawTargetData = NULL;
     status = SecTrustedApplicationCopyData(target, &rawTargetData);
@@ -123,7 +129,7 @@ static int authorize(SecKeychainItemRef item, SecTrustedApplicationRef target, B
     for (id entry in apps) {
         if (CFGetTypeID((__bridge CFTypeRef)entry) != SecTrustedApplicationGetTypeID()) {
             fprintf(stderr, "Unsupported trusted app entry; skipped.\n");
-            return -1;
+            return -2;
         }
         CFDataRef rawData = NULL;
         status = SecTrustedApplicationCopyData((__bridge SecTrustedApplicationRef)entry, &rawData);
@@ -134,18 +140,55 @@ static int authorize(SecKeychainItemRef item, SecTrustedApplicationRef target, B
         }
         if ([data isEqualToData:targetData]) return 0;
     }
-    if (!apply) return 1;
+    BOOL mixed = tags.count > 1;
+    if (!apply) {
+        if (mixed) puts("Mixed-operation ACL: eligible for decrypt-only split.");
+        return 1;
+    }
 
     // Preserve existing apps, prompt flags, description and every other ACL.
     NSArray *updated = [apps arrayByAddingObject:(__bridge id)target];
-    status = SecACLSetContents(acl, (__bridge CFArrayRef)updated,
-                               (__bridge CFStringRef)description, prompt);
+    if (mixed) {
+        NSMutableArray *remaining = [tags mutableCopy];
+        [remaining removeObject:(__bridge id)kSecACLAuthorizationDecrypt];
+        if (remaining.count == 0) {
+            fprintf(stderr, "Unexpected mixed authorization tags; skipped.\n");
+            return -2;
+        }
+
+        // Build the split in the detached access object, then persist once.
+        // A newly created ACL initially applies to all operations, so never
+        // persist until it is narrowed to decrypt and the original is narrowed
+        // to its remaining operations. Do not modify the original app list.
+        SecACLRef newACL = NULL;
+        status = SecACLCreateWithSimpleContents((__bridge SecAccessRef)access,
+                    (__bridge CFArrayRef)updated, (__bridge CFStringRef)description,
+                    prompt, &newACL);
+        if (status != errSecSuccess || !newACL) {
+            if (newACL) CFRelease(newACL);
+            report("Create decrypt-only ACL", status);
+            return -1;
+        }
+        NSArray *decryptOnly = @[(__bridge id)kSecACLAuthorizationDecrypt];
+        status = SecACLUpdateAuthorizations(newACL, (__bridge CFArrayRef)decryptOnly);
+        if (status == errSecSuccess)
+            status = SecACLUpdateAuthorizations(acl, (__bridge CFArrayRef)remaining);
+        CFRelease(newACL);
+        if (status != errSecSuccess) {
+            report("Split decrypt ACL (not saved)", status);
+            return -1;
+        }
+    } else {
+        status = SecACLSetContents(acl, (__bridge CFArrayRef)updated,
+                                   (__bridge CFStringRef)description, prompt);
+    }
     if (status == errSecSuccess)
         status = SecKeychainItemSetAccess(item, (__bridge SecAccessRef)access);
     if (status != errSecSuccess) {
         report("Save decrypt ACL", status);
         return -1;
     }
+    if (mixed) puts("Updated mixed-operation ACL with decrypt-only split.");
     return 1;
 }
 
@@ -187,25 +230,29 @@ int main(int argc, const char *argv[]) {
         id result = CFBridgingRelease(rawItems);
         if (![result isKindOfClass:[NSArray class]]) { fprintf(stderr, "Unexpected query result.\n"); return 1; }
         NSArray *items = result;
-        NSUInteger existing = 0, changed = 0, failed = 0, processed = 0;
+        NSUInteger existing = 0, changed = 0, failed = 0, skipped = 0, processed = 0;
         printf("Matching items: %lu\n", (unsigned long)items.count);
         for (id entry in items) {
             processed++;
+            printf("Item %lu/%lu\n", (unsigned long)processed, (unsigned long)items.count);
+            fflush(stdout);
             int outcome = -1;
             if (CFGetTypeID((__bridge CFTypeRef)entry) == SecKeychainItemGetTypeID())
                 outcome = authorize((__bridge SecKeychainItemRef)entry, (__bridge SecTrustedApplicationRef)target, apply);
             if (outcome == 0) existing++;
             else if (outcome == 1) changed++;
+            else if (outcome == -2) skipped++;
             else {
                 failed++;
                 // Do not continue prompting after a rejected/failed write.
                 if (apply) break;
             }
         }
-        printf("Already listed: %lu; %s: %lu; failed/skipped: %lu; unprocessed: %lu\n",
+        printf("Already listed: %lu; %s: %lu; skipped: %lu; failed: %lu; unprocessed: %lu\n",
                (unsigned long)existing, apply ? "Updated" : "Pending",
-               (unsigned long)changed, (unsigned long)failed, (unsigned long)(items.count - processed));
-        return failed ? 1 : 0;
+               (unsigned long)changed, (unsigned long)skipped, (unsigned long)failed,
+               (unsigned long)(items.count - processed));
+        return (failed || skipped) ? 1 : 0;
     }
 }
 OBJC
