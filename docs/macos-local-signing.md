@@ -59,8 +59,9 @@ codesign --verify --strict /Applications/NiceDB.app
 
 The designated requirement should stay compatible across builds, and a credential
 previously authorized for that identity should not require authorization solely
-because the binary changed. No credentials are copied to files, no ACLs or trust
-settings are modified by the script, and existing credentials are not migrated.
+because the binary changed, but self-signed apps without a Team ID may still
+have build-specific CDHash partitions. The normal build does not modify ACLs,
+trust settings or credentials. Use the opt-in authorization workflow below.
 
 ## Batch authorization for existing login-keychain credentials
 
@@ -75,7 +76,8 @@ bash scripts/authorize-macos-keychain.sh --apply
 For a different signing certificate, export its exact 40-digit fingerprint
 as `APPLE_SIGNING_IDENTITY` (the same certificate used for the build).
 For a different installation path, pass `--app "/path/to/NiceDB.app"`.
-The helper needs Xcode Command Line Tools (`xcode-select --install`).
+The helper needs Xcode Command Line Tools (`xcode-select --install`), including
+clang and Python 3.
 
 The script checks the signed bundle identifier and the public leaf certificate
 against a valid local signing identity; ad-hoc builds are refused. It searches
@@ -87,21 +89,59 @@ its own entry, retaining the previous trusted apps and prompt flags on both
 entries. All remaining operations keep their original trusted apps. The split
 is prepared in memory and saved only after both authorization changes succeed.
 Unsupported ACLs are reported and skipped without stopping the other items;
-owner and wildcard ACLs are never changed. It does not change partition
-lists, ownership, trust settings or private-key permissions. It never accepts
-a keychain password as a shell argument. The helper is compiled in a private
-temporary directory and removed on exit.
+owner and wildcard ACLs are never changed. The V3 partition helper separately
+reads metadata from the native `security dump-keychain -a` output (never `-d`
+or `-r`), matches the exact service and unique generic-password account, and
+appends the verified current CDHash to each existing partition list. It retains
+all existing partition IDs rather than assigning a common list. Missing or
+unrecognized partition metadata stops the operation instead of guessing.
+It does not change ownership, trust settings or private-key permissions.
+The ACL helper is compiled in a private temporary directory and removed on exit.
 
 Preview is non-mutating and disables keychain interaction in the helper.
-Apply requires typing YES in an interactive terminal and may trigger native
-macOS authorization for individual ACL changes; it cannot guarantee a single
-password prompt. If a write is rejected or fails, the script stops and reports
+Apply requires typing YES in an interactive terminal. The existing ACL phase
+may still trigger native macOS approval. The partition phase requests the login
+Keychain password once with hidden input, only when changes are needed. It uses
+Apple's `security -i` interactive command input over a private stdin pipe, not
+a password in process arguments, environment variables, shell history or files.
+No subprocess output containing the command is displayed. The password exists
+in process memory during the operation; secure erasure is not guaranteed.
+Every update is checked against a fresh metadata snapshot, including preservation
+of other NiceDB partitions; an unexpected result aborts the batch. The helper
+checks the CDHash before each update. Quit NiceDB and its CLI before applying.
+Native authorization prompts may still occur; one password prompt for the whole
+workflow is not guaranteed. If a write is rejected or fails, the script stops and reports
 remaining items; earlier successful changes are retained. Skipped items and
 actual failures are counted separately, with a nonzero exit status for either.
 Re-run preview
 afterward. No matching items may indicate a different keychain or backend;
 the script intentionally does not search other keychains. CLI access is not
-granted. The existing build script remains unchanged.
+granted; existing CLI partitions are retained. Preview reports ACL and partition
+counts separately. A successful metadata check does not guarantee actual secret
+access: open NiceDB and test a connection without a password prompt.
+
+## Optional authorization after packaging
+
+```sh
+bash scripts/build-macos.sh --fast --authorize
+bash scripts/build-macos.sh --release --authorize
+```
+
+Without `--authorize`, the existing build-only behavior is unchanged. With it,
+use an interactive terminal and a persistent signing certificate (a different
+certificate must be selected by its 40-digit fingerprint). After packaging,
+quit NiceDB and its CLI, type INSTALL to confirm replacement of
+`/Applications/NiceDB.app`, and approve the subsequent authorization step.
+The script stages and verifies the app before replacement; it does not use sudo.
+The prior app is retained in a staging directory until authorization succeeds.
+If installation or authorization fails, inspect the reported staging path and
+retry manually. The new application is launched only on success. No database
+profiles or credentials are removed. For manual installs or a different path,
+run the authorization script directly with `--app`.
+
+On a self-signed build without a Team ID, the CDHash may change on every build;
+repeat this optional workflow after each update. The `--authorize` path requires
+an unambiguous current architecture CDHash and a writable `/Applications`.
 
 The Security framework's file-keychain ACL APIs are deprecated and this
 helper requires native macOS validation before relying on it. Verify with
@@ -118,3 +158,4 @@ References:
 - https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements
 - https://support.apple.com/guide/keychain-access/kyca8916/mac
 - https://v2.tauri.app/distribute/sign/macos/
+- https://github.com/apple-oss-distributions/Security/blob/main/SecurityTool/macOS/security.c
