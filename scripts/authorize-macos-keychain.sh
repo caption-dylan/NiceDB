@@ -311,7 +311,10 @@ int main(int argc, const char *argv[]) {
         BOOL apply = strcmp(argv[1], "--apply") == 0;
         BOOL inspect = strcmp(argv[1], "--snapshot") == 0;
         BOOL verify = strcmp(argv[1], "--verify-acl") == 0;
-        if (!apply && !inspect && !verify && strcmp(argv[1], "--dry-run") != 0) return 2;
+        BOOL statusOnly = strcmp(argv[1], "--status") == 0;
+        BOOL unlock = strcmp(argv[1], "--unlock") == 0;
+        if (!apply && !inspect && !verify && !statusOnly && !unlock &&
+            strcmp(argv[1], "--dry-run") != 0) return 2;
         // Do not fall back to per-item dialogs in any mode.
         OSStatus interaction = SecKeychainSetUserInteractionAllowed(false);
         if (interaction != errSecSuccess) { report("Disable Keychain interaction", interaction); return 1; }
@@ -321,6 +324,8 @@ int main(int argc, const char *argv[]) {
                 fprintf(stderr, "Password-based ACL API unavailable; stopped without changing ACLs.\n");
                 return 1;
             }
+        }
+        if (apply || unlock) {
             if (isatty(STDIN_FILENO) || atexit(clearLoginPassword) != 0) {
                 fprintf(stderr, "Expected private password input pipe.\n"); return 1;
             }
@@ -337,10 +342,30 @@ int main(int argc, const char *argv[]) {
         id keychain = CFBridgingRelease(rawKeychain);
         SecKeychainStatus state = 0;
         status = SecKeychainGetStatus((__bridge SecKeychainRef)keychain, &state);
-        if (status != errSecSuccess || !(state & kSecUnlockStateStatus)) {
-            fprintf(stderr, "Unlock the login keychain in Keychain Access, then retry.\n");
+        if (status != errSecSuccess) {
+            report("Query login Keychain status", status);
             return 1;
         }
+        if (unlock) {
+            if (!(state & kSecUnlockStateStatus)) {
+                status = SecKeychainUnlock((__bridge SecKeychainRef)keychain,
+                    (UInt32)loginPasswordLength, loginPassword, true);
+                if (status != errSecSuccess) { report("Unlock login Keychain", status); return 1; }
+                state = 0;
+                status = SecKeychainGetStatus((__bridge SecKeychainRef)keychain, &state);
+                if (status != errSecSuccess) { report("Verify unlock status", status); return 1; }
+                if (!(state & kSecUnlockStateStatus)) {
+                    fprintf(stderr, "Login Keychain remains locked.\n"); return 1;
+                }
+            }
+            puts("Login Keychain unlocked.");
+            return 0;
+        }
+        if (!(state & kSecUnlockStateStatus)) {
+            fprintf(stderr, "Login Keychain is locked. Run --apply to unlock interactively, or unlock manually before preview.\n");
+            return 4;
+        }
+        if (statusOnly) return 0;
         if (!inspect) {
             validateTrustedApp = (ValidateTrustedApp)dlsym(RTLD_DEFAULT, "SecTrustedApplicationValidateWithPath");
             if (!validateTrustedApp) {
@@ -404,7 +429,6 @@ OBJC
 /usr/bin/xcrun clang -fobjc-arc -Wall -Wextra -Wno-deprecated-declarations \
     -framework Foundation -framework Security "$tmp/authorize.m" -o "$tmp/authorize"
 printf 'App: %s\nCertificate: %s\nCDHash: %s\nMode: %s\n' "$app" "$identity" "$cdhash" "$mode"
-"$python" -I "$ROOT/scripts/macos-keychain-partitions.py" --dry-run "$app" "$cdhash" "$tmp/authorize"
 if [[ "$mode" == --apply ]]; then
     [[ -t 0 ]] || die '--apply requires an interactive terminal.'
     printf 'Only NiceDB read ACLs and partition lists will change. Enter your login Keychain password once when prompted.\n'
@@ -413,6 +437,7 @@ if [[ "$mode" == --apply ]]; then
     /usr/bin/codesign --verify --strict "$app" || die 'App changed since verification.'
 fi
 if [[ "$mode" == --dry-run ]]; then
+    "$python" -I "$ROOT/scripts/macos-keychain-partitions.py" --dry-run "$app" "$cdhash" "$tmp/authorize"
     "$tmp/authorize" --dry-run "$app"
 else
     "$python" -I "$ROOT/scripts/macos-keychain-partitions.py" --apply "$app" "$cdhash" "$tmp/authorize"

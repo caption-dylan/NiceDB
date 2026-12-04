@@ -127,7 +127,19 @@ in process memory during the operation; secure erasure is not guaranteed.
 The metadata scan disables system interaction in the read-only helper and
 reports progress to stderr without account names. It has a 120-second timeout
 with a stage-specific diagnostic, and never dumps the full login keychain.
-Unlock the login keychain in Keychain Access if the scan reports it is locked.
+If the login keychain is locked, direct `--apply` asks for the password before
+metadata scanning, unlocks using `SecKeychainUnlock`, verifies the unlock, and
+reuses that password for the ACL and partition phases. No lock timeout or
+keychain settings are changed. `--dry-run` never unlocks automatically;
+for previews (including the staged build preview), unlock manually first:
+
+```sh
+security unlock-keychain "$HOME/Library/Keychains/login.keychain-db"
+```
+
+A failed status query is reported separately with its OSStatus. If the
+keychain locks again during the batch, stop and retry rather than weakening
+its lock policy.
 Partition writes have their own 60-second timeout; after a write timeout,
 re-run preview before retrying because a write might already have completed.
 Every update is checked against a fresh metadata snapshot, including preservation

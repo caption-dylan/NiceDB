@@ -57,5 +57,37 @@ class SnapshotTests(unittest.TestCase):
             partitions.quote("line\nbreak")
 
 
+class UnlockTests(unittest.TestCase):
+    def test_unlocked_needs_no_password(self):
+        with patch.object(partitions.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)), \
+                patch.object(partitions, "read_password") as read:
+            self.assertIsNone(partitions.prepare_keychain("/helper", "/app", "--apply"))
+            read.assert_not_called()
+
+    def test_locked_preview_is_read_only(self):
+        with patch.object(partitions.subprocess, "run", return_value=subprocess.CompletedProcess([], 4)) as run, \
+                patch.object(partitions, "read_password") as read:
+            with self.assertRaisesRegex(ValueError, "locked"):
+                partitions.prepare_keychain("/helper", "/app", "--dry-run")
+            read.assert_not_called()
+            self.assertEqual(run.call_count, 1)
+
+    def test_locked_apply_reuses_password(self):
+        with patch.object(partitions.subprocess, "run", side_effect=[
+                subprocess.CompletedProcess([], 4), subprocess.CompletedProcess([], 0)]) as run, \
+                patch.object(partitions, "read_password", return_value="test-only") as read:
+            self.assertEqual(partitions.prepare_keychain("/helper", "/app", "--apply"), "test-only")
+            read.assert_called_once()
+            self.assertEqual(run.call_args.args[0], ["/helper", "--unlock", "/app"])
+            self.assertEqual(run.call_args.kwargs["input"], b"test-only")
+
+    def test_status_failure_is_not_treated_as_locked(self):
+        with patch.object(partitions.subprocess, "run", return_value=subprocess.CompletedProcess([], 1)), \
+                patch.object(partitions, "read_password") as read:
+            with self.assertRaisesRegex(ValueError, "status query failed"):
+                partitions.prepare_keychain("/helper", "/app", "--apply")
+            read.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
