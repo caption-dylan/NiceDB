@@ -1,7 +1,11 @@
-"""Offline regression checks for the metadata parser and interactive quoting."""
+"""Offline regression checks for scoped metadata decoding and quoting."""
 import importlib.util
+import json
 from pathlib import Path
+import plistlib
+import subprocess
 import unittest
+from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location(
     "partitions", Path(__file__).with_name("macos-keychain-partitions.py"))
@@ -12,48 +16,40 @@ OLD = "cdhash:" + "a" * 40
 NEW = "cdhash:" + "b" * 40
 
 
-def record(account, ids, service="app.nicedb.desktop", kind="genp"):
-    return (f'keychain: "/example/login.keychain-db"\n'
-            f'class: "{kind}"\nattributes:\n'
-            f'    "acct"<blob>={account}\n'
-            f'    "svce"<blob>="{service}"\n'
-            'access: 3 entries\n'
-            '    entry 0:\n'
-            '        authorizations (1): decrypt\n'
-            '        description: unrelated\n'
-            '    entry 1:\n'
-            '        authorizations (1): partition_id\n'
-            '        require-password: no\n'
-            f'        description: {ids}\n')
+def encoded(ids, fmt=plistlib.FMT_XML):
+    return plistlib.dumps({"Partitions": ids}, fmt=fmt).hex()
 
 
-class ParserTests(unittest.TestCase):
-    def test_exact_service_and_per_item_partitions(self):
-        dump = (record('"first"', OLD)
-                + record('"second"', OLD + ", " + NEW)
-                + record('"other"', "apple:", "other.app"))
-        self.assertEqual(partitions.parse_dump(dump), {
+class SnapshotTests(unittest.TestCase):
+    def test_per_item_partitions(self):
+        raw = json.dumps({"first": encoded([OLD]), "second": encoded([OLD, NEW])})
+        self.assertEqual(partitions.decode_snapshot(raw), {
             "first": (OLD,), "second": (OLD, NEW)})
 
-    def test_hex_account(self):
-        self.assertEqual(partitions.parse_dump(record(
-            '0x616263 "abc"', OLD)), {"abc": (OLD,)})
+    def test_binary_plist(self):
+        self.assertEqual(partitions.decode_snapshot(json.dumps({
+            "abc": encoded([OLD], plistlib.FMT_BINARY)})), {"abc": (OLD,)})
 
-    def test_duplicate_account(self):
-        with self.assertRaises(ValueError):
-            partitions.parse_dump(record('"same"', OLD) + record('"same"', NEW))
+    def test_empty(self):
+        self.assertEqual(partitions.decode_snapshot("{}"), {})
 
-    def test_unsupported_partitions(self):
+    def test_unsupported_partition(self):
         with self.assertRaises(ValueError):
-            partitions.parse_dump(record('"one"', "unknown"))
+            partitions.decode_snapshot(json.dumps({"one": encoded(["unknown"])}))
 
-    def test_wrong_class(self):
+    def test_bad_encoding(self):
         with self.assertRaises(ValueError):
-            partitions.parse_dump(record('"one"', OLD, kind="inet"))
+            partitions.decode_snapshot(json.dumps({"one": "not a plist"}))
 
-    def test_missing_partition(self):
+    def test_bad_structure(self):
         with self.assertRaises(ValueError):
-            partitions.parse_dump(record('"one"', OLD).replace("partition_id", "other"))
+            partitions.decode_snapshot(json.dumps({
+                "one": plistlib.dumps({"unexpected": [OLD]}).hex()}))
+
+    def test_timeout_diagnostic(self):
+        with patch.object(partitions.subprocess, "run", side_effect=subprocess.TimeoutExpired("helper", 120)):
+            with self.assertRaisesRegex(ValueError, "metadata scan timed out"):
+                partitions.snapshot("/helper", "/app")
 
     def test_quote(self):
         self.assertEqual(partitions.quote('abc "x" \\ y'), '"abc \\"x\\" \\\\ y"')
