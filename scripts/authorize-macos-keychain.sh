@@ -76,7 +76,13 @@ typedef OSStatus (*SetAccessWithPassword)(SecKeychainItemRef, SecAccessRef, UInt
 static SetAccessWithPassword setAccessWithPassword;
 static unsigned char loginPassword[4096];
 static size_t loginPasswordLength;
-static void clearLoginPassword(void) { explicit_bzero(loginPassword, sizeof(loginPassword)); }
+// Volatile byte stores prevent dead-store elimination without relying on
+// explicit_bzero, which is not declared by all macOS SDKs.
+static void clearLoginPassword(void) {
+    volatile unsigned char *bytes = loginPassword;
+    for (size_t i = 0; i < sizeof(loginPassword); ++i) bytes[i] = 0;
+    loginPasswordLength = 0;
+}
 
 // Private, deprecated Security SPI; resolve at runtime and fail closed if absent.
 // Apple's SecTrustedApplicationCopyData implementation returns the path, not
