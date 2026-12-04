@@ -3,6 +3,8 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+#[cfg(target_os = "macos")]
+mod macos_vault;
 #[cfg(target_os = "windows")]
 mod dpapi;
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
@@ -40,17 +42,17 @@ fn full(e: &keyring::Error) -> bool {
         if inner.downcast_ref::<keyring::windows::Error>().is_some_and(|w| w.0 == ERROR_NOT_ENOUGH_MEMORY))
 }
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
 fn full(_: &keyring::Error) -> bool {
     false
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 fn missing_default(_: &keyring::Error) -> bool {
     false
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 fn set_in_login(_: &str, _: &str, _: &str) -> Result<()> {
     Err(Error::NoKeyring)
 }
@@ -68,16 +70,27 @@ pub fn allow_file_fallback(on: bool) {
 }
 
 pub struct Keychain {
+    #[cfg(not(target_os = "macos"))]
     #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     vault: PathBuf,
+    #[cfg(target_os = "macos")]
+    mac: macos_vault::MacVault,
 }
 
 impl Keychain {
     pub fn new(dir: impl Into<PathBuf>) -> Self {
+        let dir = dir.into();
         Self {
-            vault: dir.into().join("secrets.dpapi.json"),
+            #[cfg(not(target_os = "macos"))]
+            vault: dir.join("secrets.dpapi.json"),
+            #[cfg(target_os = "macos")]
+            mac: macos_vault::MacVault::new(&dir),
         }
     }
+}
+
+#[cfg(not(target_os = "macos"))]
+impl Keychain {
 
     #[cfg(target_os = "windows")]
     fn vault_get(&self, key: &str) -> Result<Option<String>> {
@@ -121,6 +134,22 @@ impl Keychain {
     }
 }
 
+#[cfg(target_os = "macos")]
+impl SecretStore for Keychain {
+    fn get(&self, key: &str) -> Result<Option<String>> {
+        self.mac.get(key)
+    }
+
+    fn set(&self, key: &str, value: &str) -> Result<()> {
+        self.mac.set(key, value)
+    }
+
+    fn delete(&self, key: &str) -> Result<()> {
+        self.mac.delete(key)
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
 impl SecretStore for Keychain {
     fn get(&self, key: &str) -> Result<Option<String>> {
         match Self::entry(key)?.get_password() {
