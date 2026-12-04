@@ -6,18 +6,30 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 
 usage() {
-    printf 'Usage: %s [--fast|--release]\n' "$0"
+    printf 'Usage: %s [--fast|--release] [--authorize]\n' "$0"
     printf '  --fast     Incremental, parallel release build for local testing (default).\n'
     printf '  --release  Use the workspace release profile for distribution.\n'
+    printf '  --authorize  Confirm installation to /Applications and run Keychain authorization.\n'
 }
 
-[[ $# -le 1 ]] || { usage >&2; exit 2; }
-case "${1:---fast}" in
-    --fast) mode=fast ;;
-    --release) mode=release ;;
-    --help|-h) usage; exit 0 ;;
-    *) usage >&2; exit 2 ;;
-esac
+mode=fast
+mode_set=false
+authorize=false
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --fast|--release)
+            [[ "$mode_set" == false ]] || die 'Choose only one build mode.'
+            mode="${1#--}"; mode_set=true ;;
+        --authorize) authorize=true ;;
+        --help|-h) usage; exit 0 ;;
+        *) usage >&2; exit 2 ;;
+    esac
+    shift
+done
+if [[ "$authorize" == true ]]; then
+    [[ -t 0 && -t 2 ]] || die '--authorize requires an interactive terminal.'
+    [[ "$(id -u)" != 0 ]] || die 'Do not run --authorize as root.'
+fi
 
 [[ "$(uname -s)" == Darwin ]] || die 'This script requires macOS.'
 command -v node >/dev/null 2>&1 || die 'Node.js 22.12 or newer is required.'
@@ -50,6 +62,7 @@ if [[ -z "${APPLE_SIGNING_IDENTITY:-}" ]]; then
     fi
 fi
 if [[ "$APPLE_SIGNING_IDENTITY" == "-" ]]; then
+    [[ "$authorize" == false ]] || die '--authorize requires a persistent signing certificate.'
     printf '\nWarning: ad-hoc signing may require Keychain authorization after each rebuild.\n' >&2
     printf 'See docs/macos-local-signing.md to configure a persistent local identity.\n' >&2
 else
@@ -84,3 +97,41 @@ codesign -d -r- "$APP"
 printf '\nApplication: %s\nDMG directory: %s\n' \
     "$CARGO_TARGET_DIR/release/bundle/macos/NiceDB.app" \
     "$CARGO_TARGET_DIR/release/bundle/dmg"
+
+if [[ "$authorize" == true ]]; then
+    installed=/Applications/NiceDB.app
+    printf '\nThe following optional step replaces %s with the new build.\n' "$installed"
+    printf 'Quit NiceDB and nicedb-cli before continuing. No sudo will be used.\n'
+    read -r -p 'Type INSTALL to replace the application: ' answer
+    [[ "$answer" == INSTALL ]] || die 'Installation cancelled; build artifacts retained.'
+    if /usr/bin/pgrep -x nicedb >/dev/null || /usr/bin/pgrep -x nicedb-cli >/dev/null; then
+        die 'NiceDB or its CLI is still running; quit it before installing.'
+    fi
+    [[ ! -L "$installed" ]] || die 'Refusing to replace a symlink.'
+    [[ ! -e "$installed" || -d "$installed" ]] || die 'Unexpected installation target.'
+    # Stage on the same filesystem. Retain the previous app until the new
+    # bundle is verified and moved successfully; never remove user data.
+    stage="$(mktemp -d /Applications/.NiceDB-install.XXXXXXXX)" ||
+        die 'Cannot write to /Applications; install manually and run authorization.'
+    /usr/bin/ditto "$APP" "$stage/NiceDB.app" ||
+        die "Copy failed; staging directory retained: $stage"
+    /usr/bin/codesign --verify --strict "$stage/NiceDB.app" ||
+        die "Staged signature invalid; staging directory retained: $stage"
+    # Check the chosen certificate and the partition parser before replacing.
+    bash "$ROOT/scripts/authorize-macos-keychain.sh" --dry-run --app "$stage/NiceDB.app" ||
+        die "Authorization preview failed; staging directory retained: $stage"
+    if [[ -e "$installed" ]]; then
+        mv "$installed" "$stage/previous.app" || die "Cannot move previous app: $stage"
+    fi
+    if ! mv "$stage/NiceDB.app" "$installed"; then
+        if [[ -d "$stage/previous.app" && ! -e "$installed" ]]; then
+            mv "$stage/previous.app" "$installed" || true
+        fi
+        die "Installation failed; inspect backup in $stage"
+    fi
+    if ! bash "$ROOT/scripts/authorize-macos-keychain.sh" --apply --app "$installed"; then
+        die "App installed, but authorization incomplete. Previous app (if any): $stage/previous.app. Retry authorization manually."
+    fi
+    rm -rf -- "$stage"
+    /usr/bin/open "$installed"
+fi
