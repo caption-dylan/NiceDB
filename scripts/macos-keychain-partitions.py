@@ -1,5 +1,7 @@
 """NiceDB-only partition repair. Never request Keychain secret data."""
 import getpass
+import json
+import plistlib
 import os
 import re
 import resource
@@ -14,56 +16,42 @@ PARTITION = re.compile(r"(?:cdhash:[0-9a-fA-F]{40}|teamid:[A-Za-z0-9]*|apple:|ap
 HASH = re.compile(r"[0-9a-fA-F]{40}")
 
 
-def parse_dump(raw):
-    """Fail closed on ambiguous records. Never print account names or metadata."""
+def decode_snapshot(raw):
+    """Decode the native partition ACL description (hex-encoded plist)."""
+    source = json.loads(raw)
+    if not isinstance(source, dict):
+        raise ValueError("Unexpected native metadata")
     records = {}
-    for block in re.split(r"(?m)^keychain:.*$", raw)[1:]:
-        if not re.search(r'(?m)^\s*"svce"<blob>="app\.nicedb\.desktop"\s*$', block):
-            continue
-        if not re.search(r'(?m)^class:\s*"genp"\s*$', block):
-            raise ValueError("Unexpected class for NiceDB service")
-        accounts = re.findall(r'(?m)^\s*"acct"<blob>=(.*)$', block)
-        if len(accounts) != 1:
-            raise ValueError("Missing or ambiguous account")
-        value = accounts[0].strip()
-        if re.fullmatch(r'0x[0-9a-fA-F]+(?:\s+".*")?', value):
-            account = bytes.fromhex(value.split()[0][2:]).decode("utf-8")
-        elif re.fullmatch(r'"[^"\\]*"', value):
-            account = value[1:-1]
-        else:
-            raise ValueError("Unsupported account encoding")
+    for account, description in source.items():
         if not account or any(ord(c) < 32 or ord(c) == 127 for c in account):
             raise ValueError("Invalid account")
-        if account in records:
-            raise ValueError("Duplicate account; refusing ambiguous update")
-        lines = block.splitlines()
-        indices = [i for i, line in enumerate(lines)
-                   if re.fullmatch(r"\s*authorizations \(1\): partition_id\s*", line)]
-        if len(indices) != 1:
-            raise ValueError("Expected exactly one partition ACL per NiceDB item")
-        # The native dump can put a password flag between authorization and description.
-        tail = []
-        for line in lines[indices[0]+1:]:
-            if re.search(r"\bauthorizations \(", line) or re.match(r"\s*entry \d+", line):
-                break
-            match = re.fullmatch(r"\s*description:\s*(.*?)\s*", line)
-            if match:
-                tail.append(match.group(1))
-                break
-        if len(tail) != 1:
-            raise ValueError("Missing partition description")
-        parts = tuple(p.strip() for p in tail[0].split(","))
-        if not parts or not all(PARTITION.fullmatch(p) for p in parts):
+        if not isinstance(description, str) or not re.fullmatch(r"[0-9a-fA-F]+", description):
+            raise ValueError("Unsupported partition description encoding")
+        try:
+            plist = plistlib.loads(bytes.fromhex(description))
+        except (ValueError, plistlib.InvalidFileException, OverflowError):
+            raise ValueError("Invalid partition property list") from None
+        if not isinstance(plist, dict) or set(plist) != {"Partitions"}:
+            raise ValueError("Unexpected partition property list structure")
+        parts = plist["Partitions"]
+        if not isinstance(parts, list) or not parts or not all(
+                isinstance(p, str) and PARTITION.fullmatch(p) for p in parts):
             raise ValueError("Unsupported partition list; no changes made to this item")
-        records[account] = parts
+        records[account] = tuple(parts)
     return records
 
 
-def snapshot():
-    result = subprocess.run([SECURITY, "dump-keychain", "-a", KEYCHAIN],
-                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                            check=True, encoding="utf-8", errors="strict", timeout=60)
-    return parse_dump(result.stdout)
+def snapshot(helper, app):
+    # Native helper limits queries to the exact NiceDB service and disables UI.
+    try:
+        result = subprocess.run([helper, "--snapshot", app],
+                                stdout=subprocess.PIPE, stdin=subprocess.DEVNULL,
+                                check=True, encoding="utf-8", errors="strict", timeout=120)
+    except subprocess.TimeoutExpired:
+        raise ValueError("NiceDB-only metadata scan timed out after 120s; check the last item shown and unlock login Keychain") from None
+    except subprocess.CalledProcessError:
+        raise ValueError("Native NiceDB metadata scan failed; see the preceding diagnostic") from None
+    return decode_snapshot(result.stdout)
 
 
 def quote(value):
@@ -83,9 +71,12 @@ def update(account, partitions, password):
     # No shell, argv secret, env secret, terminal echo, or output logging.
     # security -i may return success even when a subcommand fails: the caller
     # independently checks the full resulting partition list.
-    subprocess.run([SECURITY, "-i"], input=command.encode("utf-8"),
-                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                   check=True, timeout=60)
+    try:
+        subprocess.run([SECURITY, "-i"], input=command.encode("utf-8"),
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                       check=True, timeout=60)
+    except subprocess.TimeoutExpired:
+        raise ValueError("Native partition write timed out after 60s; no further writes attempted; re-run preview") from None
 
 
 def current_hash(app):
@@ -100,13 +91,13 @@ def current_hash(app):
 
 
 def main():
-    mode, app, cdhash = sys.argv[1:]
+    mode, app, cdhash, helper = sys.argv[1:]
     if mode not in ("--dry-run", "--apply") or not HASH.fullmatch(cdhash):
         raise ValueError("Invalid arguments")
     target = "cdhash:" + cdhash.lower()
     if current_hash(app) != cdhash.lower():
         raise ValueError("Application changed since signature verification")
-    before = snapshot()
+    before = snapshot(helper, app)
     pending = [a for a, parts in before.items() if target not in
                (p.lower() if p.startswith("cdhash:") else p for p in parts)]
     print(f"Partition items: {len(before)}; matched: {len(before)-len(pending)}; pending: {len(pending)}", flush=True)
@@ -128,12 +119,12 @@ def main():
         for account in pending:
             if current_hash(app) != cdhash.lower():
                 raise ValueError("Application changed during authorization")
-            latest = snapshot()
+            latest = snapshot(helper, app)
             if latest != before:
                 raise ValueError("Keychain records changed concurrently; re-run preview")
             desired = tuple(dict.fromkeys(before[account] + (target,)))
             update(account, desired, password)
-            after = snapshot()
+            after = snapshot(helper, app)
             expected = dict(before)
             expected[account] = desired
             if set(after) != set(expected) or any(
@@ -145,7 +136,7 @@ def main():
     finally:
         del password  # No promise of secure erasure of interpreter memory.
         print(f"Partition updates verified: {updated}; remaining: {len(pending)-updated}", flush=True)
-    final = snapshot()
+    final = snapshot(helper, app)
     if set(final) != set(before) or any(set(final[a]) != set(before[a]) for a in before):
         raise ValueError("Final verification failed")
     print("All matching partition lists contain the current CDHash. Test actual NiceDB access.")

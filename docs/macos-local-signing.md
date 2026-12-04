@@ -90,8 +90,10 @@ entries. All remaining operations keep their original trusted apps. The split
 is prepared in memory and saved only after both authorization changes succeed.
 Unsupported ACLs are reported and skipped without stopping the other items;
 owner and wildcard ACLs are never changed. The V3 partition helper separately
-reads metadata from the native `security dump-keychain -a` output (never `-d`
-or `-r`), matches the exact service and unique generic-password account, and
+reads only the matching records using Security Framework item references,
+account attributes and partition ACL descriptions (never requests secret data).
+It decodes the native hex-encoded partition property list, matches the exact
+service and unique generic-password account, and
 appends the verified current CDHash to each existing partition list. It retains
 all existing partition IDs rather than assigning a common list. Missing or
 unrecognized partition metadata stops the operation instead of guessing.
@@ -106,6 +108,12 @@ Apple's `security -i` interactive command input over a private stdin pipe, not
 a password in process arguments, environment variables, shell history or files.
 No subprocess output containing the command is displayed. The password exists
 in process memory during the operation; secure erasure is not guaranteed.
+The metadata scan disables system interaction in the read-only helper and
+reports progress to stderr without account names. It has a 120-second timeout
+with a stage-specific diagnostic, and never dumps the full login keychain.
+Unlock the login keychain in Keychain Access if the scan reports it is locked.
+Partition writes have their own 60-second timeout; after a write timeout,
+re-run preview before retrying because a write might already have completed.
 Every update is checked against a fresh metadata snapshot, including preservation
 of other NiceDB partitions; an unexpected result aborts the batch. The helper
 checks the CDHash before each update. Quit NiceDB and its CLI before applying.

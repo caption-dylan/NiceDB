@@ -199,11 +199,82 @@ static int authorize(SecKeychainItemRef item, SecTrustedApplicationRef target, B
     return 1;
 }
 
+// Read only the account attribute and the partition ACL description.
+static BOOL readPartition(SecKeychainItemRef item, NSMutableDictionary *records) {
+    SecKeychainAttribute attribute = { kSecAccountItemAttr, 0, NULL };
+    SecKeychainAttributeList attributes = { 1, &attribute };
+    OSStatus status = SecKeychainItemCopyContent(item, NULL, &attributes, NULL, NULL);
+    if (status != errSecSuccess) { report("Read account metadata", status); return NO; }
+    NSString *account = [[NSString alloc] initWithBytes:attribute.data
+        length:attribute.length encoding:NSUTF8StringEncoding];
+    SecKeychainItemFreeContent(&attributes, NULL);
+    if (!account.length || records[account]) {
+        fprintf(stderr, "Missing or duplicate NiceDB account.\n");
+        return NO;
+    }
+
+    SecAccessRef rawAccess = NULL;
+    status = SecKeychainItemCopyAccess(item, &rawAccess);
+    if (status != errSecSuccess || !rawAccess) {
+        report("Read partition access", status); return NO;
+    }
+    id access = CFBridgingRelease(rawAccess);
+    CFArrayRef rawACLs = NULL;
+    status = SecAccessCopyACLList((__bridge SecAccessRef)access, &rawACLs);
+    if (status != errSecSuccess || !rawACLs) {
+        report("Read partition ACL list", status); return NO;
+    }
+    NSArray *acls = CFBridgingRelease(rawACLs);
+    NSString *partition = nil;
+    for (id entry in acls) {
+        SecACLRef acl = (__bridge SecACLRef)entry;
+        NSArray *tags = CFBridgingRelease(SecACLCopyAuthorizations(acl));
+        if (!tags) { fprintf(stderr, "Unable to read authorization tags.\n"); return NO; }
+        if (![tags containsObject:(__bridge id)kSecACLAuthorizationPartitionID]) continue;
+        if (tags.count != 1 || partition) {
+            fprintf(stderr, "Ambiguous partition ACL.\n"); return NO;
+        }
+        CFArrayRef rawApps = NULL;
+        CFStringRef rawDescription = NULL;
+        SecKeychainPromptSelector prompt = 0;
+        status = SecACLCopyContents(acl, &rawApps, &rawDescription, &prompt);
+        if (rawApps) CFRelease(rawApps);
+        partition = CFBridgingRelease(rawDescription);
+        if (status != errSecSuccess || !partition.length) {
+            report("Read partition description", status); return NO;
+        }
+    }
+    if (!partition) { fprintf(stderr, "Missing partition ACL.\n"); return NO; }
+    records[account] = partition;
+    return YES;
+}
+
+static int snapshot(NSArray *items) {
+    NSMutableDictionary *records = [NSMutableDictionary dictionary];
+    NSUInteger index = 0;
+    for (id entry in items) {
+        fprintf(stderr, "\rReading NiceDB partition metadata: %lu/%lu",
+            (unsigned long)++index, (unsigned long)items.count);
+        fflush(stderr);
+        if (CFGetTypeID((__bridge CFTypeRef)entry) != SecKeychainItemGetTypeID() ||
+            !readPartition((__bridge SecKeychainItemRef)entry, records)) {
+            fprintf(stderr, "\nPartition metadata scan failed at item %lu.\n", (unsigned long)index);
+            return 1;
+        }
+    }
+    if (items.count) fputc('\n', stderr);
+    NSData *json = [NSJSONSerialization dataWithJSONObject:records options:0 error:NULL];
+    if (!json) { fprintf(stderr, "Cannot serialize partition metadata.\n"); return 1; }
+    fwrite(json.bytes, 1, json.length, stdout);
+    return ferror(stdout) ? 1 : 0;
+}
+
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         if (argc != 3) return 2;
         BOOL apply = strcmp(argv[1], "--apply") == 0;
-        if (!apply && strcmp(argv[1], "--dry-run") != 0) return 2;
+        BOOL inspect = strcmp(argv[1], "--snapshot") == 0;
+        if (!apply && !inspect && strcmp(argv[1], "--dry-run") != 0) return 2;
         if (!apply) {
             OSStatus status = SecKeychainSetUserInteractionAllowed(false);
             if (status != errSecSuccess) { report("Disable interaction for preview", status); return 1; }
@@ -232,11 +303,12 @@ int main(int argc, const char *argv[]) {
         };
         CFTypeRef rawItems = NULL;
         status = SecItemCopyMatching((__bridge CFDictionaryRef)query, &rawItems);
-        if (status == errSecItemNotFound) { puts("No matching login-keychain items."); return 0; }
+        if (status == errSecItemNotFound) { if (inspect) return snapshot(@[]); puts("No matching login-keychain items."); return 0; }
         if (status != errSecSuccess || !rawItems) { report("Find NiceDB items", status); return 1; }
         id result = CFBridgingRelease(rawItems);
         if (![result isKindOfClass:[NSArray class]]) { fprintf(stderr, "Unexpected query result.\n"); return 1; }
         NSArray *items = result;
+        if (inspect) return snapshot(items);
         NSUInteger existing = 0, changed = 0, failed = 0, skipped = 0, processed = 0;
         printf("Matching items: %lu\n", (unsigned long)items.count);
         for (id entry in items) {
@@ -266,7 +338,7 @@ OBJC
 /usr/bin/xcrun clang -fobjc-arc -Wall -Wextra -Wno-deprecated-declarations \
     -framework Foundation -framework Security "$tmp/authorize.m" -o "$tmp/authorize"
 printf 'App: %s\nCertificate: %s\nCDHash: %s\nMode: %s\n' "$app" "$identity" "$cdhash" "$mode"
-"$python" -I "$ROOT/scripts/macos-keychain-partitions.py" --dry-run "$app" "$cdhash"
+"$python" -I "$ROOT/scripts/macos-keychain-partitions.py" --dry-run "$app" "$cdhash" "$tmp/authorize"
 if [[ "$mode" == --apply ]]; then
     [[ -t 0 ]] || die '--apply requires an interactive terminal.'
     printf 'Only NiceDB read ACLs and partition lists will change. macOS may ask for approval.\n'
@@ -276,5 +348,5 @@ if [[ "$mode" == --apply ]]; then
 fi
 "$tmp/authorize" "$mode" "$app"
 if [[ "$mode" == --apply ]]; then
-    "$python" -I "$ROOT/scripts/macos-keychain-partitions.py" --apply "$app" "$cdhash"
+    "$python" -I "$ROOT/scripts/macos-keychain-partitions.py" --apply "$app" "$cdhash" "$tmp/authorize"
 fi
