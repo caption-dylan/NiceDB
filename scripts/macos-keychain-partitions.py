@@ -49,7 +49,9 @@ def snapshot(helper, app):
                                 check=True, encoding="utf-8", errors="strict", timeout=120)
     except subprocess.TimeoutExpired:
         raise ValueError("NiceDB-only metadata scan timed out after 120s; check the last item shown and unlock login Keychain") from None
-    except subprocess.CalledProcessError:
+    except subprocess.CalledProcessError as exc:
+        if exc.returncode == 4:
+            raise ValueError("Login Keychain locked during metadata scan; retry --apply or unlock before preview") from None
         raise ValueError("Native NiceDB metadata scan failed; see the preceding diagnostic") from None
     return decode_snapshot(result.stdout)
 
@@ -90,6 +92,41 @@ def current_hash(app):
     return hashes[0].lower()
 
 
+def read_password():
+    if not sys.stdin.isatty() or not sys.stderr.isatty():
+        raise ValueError("Apply requires an interactive terminal")
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", getpass.GetPassWarning)
+        password = getpass.getpass("Login Keychain password (hidden): ")
+    if not password:
+        raise ValueError("Empty password; cancelled")
+    encoded = password.encode("utf-8")
+    if len(encoded) >= 4096 or b"\x00" in encoded:
+        raise ValueError("Unsupported password length or encoding")
+    return password
+
+
+def prepare_keychain(helper, app, mode):
+    status = subprocess.run([helper, "--status", app], stdin=subprocess.DEVNULL,
+                            timeout=120)
+    if status.returncode == 0:
+        return None
+    if status.returncode != 4:
+        raise ValueError("Login Keychain status query failed; see native OSStatus above")
+    if mode != "--apply":
+        raise ValueError("Login Keychain is locked; unlock manually for read-only preview")
+    password = read_password()
+    try:
+        subprocess.run([helper, "--unlock", app], input=password.encode("utf-8"),
+                       check=True, timeout=60)
+    except subprocess.TimeoutExpired:
+        raise ValueError("Login Keychain unlock timed out") from None
+    except subprocess.CalledProcessError:
+        raise ValueError("Login Keychain unlock failed; check the password and OSStatus above") from None
+    return password
+
+
 def main():
     mode, app, cdhash, helper = sys.argv[1:]
     if mode not in ("--dry-run", "--apply") or not HASH.fullmatch(cdhash):
@@ -97,6 +134,7 @@ def main():
     target = "cdhash:" + cdhash.lower()
     if current_hash(app) != cdhash.lower():
         raise ValueError("Application changed since signature verification")
+    password = prepare_keychain(helper, app, mode)
     before = snapshot(helper, app)
     pending = [a for a, parts in before.items() if target not in
                (p.lower() if p.startswith("cdhash:") else p for p in parts)]
@@ -109,18 +147,10 @@ def main():
     if acl.returncode not in (0, 3):
         raise ValueError("ACL preflight failed; no writes attempted")
     if acl.returncode == 0 and not pending:
-        print("ACL and partition metadata already match; no password required.")
+        print("ACL and partition metadata already match; no further authorization required.")
         return 0
-    if not sys.stdin.isatty() or not sys.stderr.isatty():
-        raise ValueError("Apply requires an interactive terminal")
-    # Disable core dumps for this process and its children; fail before reading
-    # the password if this cannot be set. Never fall back to echoed input.
-    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", getpass.GetPassWarning)
-        password = getpass.getpass("Login Keychain password (hidden): ")
-    if not password:
-        raise ValueError("Empty password; cancelled")
+    if password is None:
+        password = read_password()
     updated = 0
     try:
         # Validate input before any write. Only the existing partition CLI
