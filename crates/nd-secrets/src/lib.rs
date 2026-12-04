@@ -3,10 +3,10 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-#[cfg(target_os = "macos")]
-mod macos_vault;
 #[cfg(target_os = "windows")]
 mod dpapi;
+#[cfg(target_os = "macos")]
+mod macos_vault;
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 mod vault;
 
@@ -91,7 +91,6 @@ impl Keychain {
 
 #[cfg(not(target_os = "macos"))]
 impl Keychain {
-
     #[cfg(target_os = "windows")]
     fn vault_get(&self, key: &str) -> Result<Option<String>> {
         vault::get(&self.vault, key, dpapi::unprotect)
