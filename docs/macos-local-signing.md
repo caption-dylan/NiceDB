@@ -62,6 +62,48 @@ previously authorized for that identity should not require authorization solely
 because the binary changed. No credentials are copied to files, no ACLs or trust
 settings are modified by the script, and existing credentials are not migrated.
 
+## Batch authorization for existing login-keychain credentials
+
+After installing the persistently signed app at its usual path, quit NiceDB
+and its CLI. Run the preview first:
+
+```sh
+bash scripts/authorize-macos-keychain.sh --dry-run
+bash scripts/authorize-macos-keychain.sh --apply
+```
+
+For a different signing certificate, export its exact 40-digit fingerprint
+as `APPLE_SIGNING_IDENTITY` (the same certificate used for the build).
+For a different installation path, pass `--app "/path/to/NiceDB.app"`.
+The helper needs Xcode Command Line Tools (`xcode-select --install`).
+
+The script checks the signed bundle identifier and the public leaf certificate
+against a valid local signing identity; ad-hoc builds are refused. It searches
+only generic-password records with the exact service `app.nicedb.desktop` in
+the logged-in user's file-based login keychain. It requests item references,
+not password data, and appends only the verified app to a dedicated decrypt
+ACL, retaining its other trusted apps, prompt flags and other ACL entries.
+Unsupported ACLs are reported, not rewritten. It does not change partition
+lists, ownership, trust settings or private-key permissions. It never accepts
+a keychain password as a shell argument. The helper is compiled in a private
+temporary directory and removed on exit.
+
+Preview is non-mutating and disables keychain interaction in the helper.
+Apply requires typing YES in an interactive terminal and may trigger native
+macOS authorization for individual ACL changes; it cannot guarantee a single
+password prompt. If a write is rejected or fails, the script stops and reports
+remaining items; earlier successful changes are retained. Re-run preview
+afterward. No matching items may indicate a different keychain or backend;
+the script intentionally does not search other keychains. CLI access is not
+granted. The existing build script remains unchanged.
+
+The Security framework's file-keychain ACL APIs are deprecated and this
+helper requires native macOS validation before relying on it. Verify with
+disposable NiceDB test credentials first, confirm existing authorized apps
+are retained, and verify repeated builds with the same certificate. If the
+helper cannot authorize an item, use Keychain Access or NiceDB's normal
+Always Allow prompt rather than weakening system security.
+
 Native signing, repeated-build Keychain authorization and self-signed certificate
 compatibility with the installed Tauri bundler must be validated on macOS.
 The Linux execution environment cannot perform those checks.
