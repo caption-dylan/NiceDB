@@ -56,19 +56,14 @@
     return () => watch.disconnect();
   });
 
-  let seenTable: Tab['table'] | undefined = undefined;
   $effect(() => {
     const t = tab.table;
     const s = st;
+    const sessionId = sid;
     untrack(() => {
-      if (t && t !== seenTable) {
-        seenTable = t;
-        s.pattern = folderPattern(t.name);
-        s.open.add(`${t.name}:`);
-        void s.reload(sid);
-      } else if (!s.started && !s.scanning) {
-        seenTable = t;
-        void s.reload(sid);
+      if (s.browse(sessionId, t)) {
+        cursor = 0;
+        if (list) list.scrollTop = 0;
       }
     });
   });

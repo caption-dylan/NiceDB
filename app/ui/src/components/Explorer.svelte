@@ -269,8 +269,12 @@
         explorer.open[n.key] = true;
         void expandDatabase(connectionId, p.database);
       }
-      await tabOn(connectionId, p.database);
-    } else if (n.kind === 'relation' && p.database && p.namespace && p.name) {
+      const target = await tabOn(connectionId, p.database);
+      if (target && caps.results === 'keys') {
+        target.table = null;
+        target.view = 'data';
+      }
+    } else if (n.kind === 'relation' && p.database && p.namespace !== null && p.name !== null) {
       await openRelation(connectionId, p.database, p.namespace, p.name);
     } else if (n.kind === 'principal' && p.name) {
       await showUser(connectionId, p.name);
@@ -296,7 +300,7 @@
     activate: (n) => void activate(n),
     refresh: (n) => void refresh(n),
     query: (database, sql) => void queryOn(connectionId, database, sql),
-    openData: (p) => void (p.database && p.namespace && p.name && openRelation(connectionId, p.database, p.namespace, p.name)),
+    openData: (p) => void (p.database && p.namespace !== null && p.name !== null && openRelation(connectionId, p.database, p.namespace, p.name)),
     er: (p) => void (p.database && p.namespace && p.name && showRelationEr(connectionId, p.database, p.namespace, p.name)),
     tool: (database, kind) => void showTool(connectionId, database, kind),
     user: (key) => void showUser(connectionId, key),
