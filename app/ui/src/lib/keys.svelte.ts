@@ -29,21 +29,59 @@ export class KeyBrowserState {
   valueBusy = $state(false);
   valueError = $state<string | null>(null);
   private run = 0;
+  private valueRun = 0;
+  private inFlight: Promise<void> | null = null;
+  private scopeSession: string | null = null;
+  private scopeTable: { namespace: string; name: string } | null = null;
+
+  browse(sid: string, table: { namespace: string; name: string } | null): boolean {
+    if (this.scopeSession === sid && this.scopeTable === table) {
+      if (!this.started && !this.scanning) void this.reload(sid);
+      return false;
+    }
+    this.scopeSession = sid;
+    this.scopeTable = table;
+    this.pattern = table ? folderPattern(table.name) : '';
+    this.kind = '';
+    this.open.clear();
+    if (table) this.open.add(`${table.name}:`);
+    this.valueRun++;
+    this.selected = null;
+    this.value = null;
+    this.valueBusy = false;
+    this.valueError = null;
+    void this.reload(sid);
+    return true;
+  }
 
   get done() {
     return this.started && this.cursor === '0';
   }
 
   async reload(sid: string) {
-    this.run++;
+    const run = ++this.run;
     this.keys = [];
     this.cursor = '0';
+    this.total = null;
     this.started = false;
-    await this.more(sid);
+    this.error = null;
+    // Finish the previous SCAN before starting the newest request on the session.
+    if (this.inFlight) await this.inFlight;
+    if (run === this.run) await this.more(sid);
   }
 
   async more(sid: string, count = PAGE) {
-    if (this.scanning) return;
+    if (this.inFlight) return;
+    const work = this.scanPage(sid, count);
+    this.inFlight = work;
+    try {
+      await work;
+    } finally {
+      this.inFlight = null;
+    }
+  }
+
+  private async scanPage(sid: string, count: number) {
     this.scanning = true;
     this.error = null;
     const run = this.run;
@@ -55,13 +93,14 @@ export class KeyBrowserState {
       this.total = page.total;
       this.started = true;
     } catch (e) {
-      this.error = errorText(e);
+      if (run === this.run) this.error = errorText(e);
     } finally {
       this.scanning = false;
     }
   }
 
   async all(sid: string) {
+    if (this.inFlight) return;
     const run = ++this.run;
     while (run === this.run && !this.done && !this.error && this.keys.length < LOAD_ALL_CAP) {
       await this.more(sid, 5000);
@@ -82,7 +121,9 @@ export class KeyBrowserState {
   }
 
   async select(sid: string, key: string | null) {
+    this.valueRun++;
     this.selected = key;
+    this.valueBusy = false;
     this.value = null;
     this.valueError = null;
     if (key !== null) await this.readValue(sid);
@@ -91,11 +132,12 @@ export class KeyBrowserState {
   async readValue(sid: string, more = false) {
     const key = this.selected;
     if (key === null) return;
+    const run = ++this.valueRun;
     this.valueBusy = true;
     try {
       const cursor = more ? (this.value?.next ?? '') : '';
       const next = await api.keyRead(sid, { key, cursor, count: VALUE_PAGE });
-      if (this.selected !== key) return;
+      if (run !== this.valueRun || this.selected !== key) return;
       const before = this.value;
       if (more && before && before.data.shape === 'entries' && next.data.shape === 'entries') {
         this.value = { ...next, data: { shape: 'entries', entries: [...before.data.entries, ...next.data.entries] } };
@@ -103,9 +145,9 @@ export class KeyBrowserState {
       this.valueError = null;
       this.keys = this.keys.map((k) => (k.key === key ? { ...k, ttl_ms: next.ttl_ms, kind: next.kind } : k));
     } catch (e) {
-      this.valueError = errorText(e);
+      if (run === this.valueRun) this.valueError = errorText(e);
     } finally {
-      this.valueBusy = false;
+      if (run === this.valueRun) this.valueBusy = false;
     }
   }
 
