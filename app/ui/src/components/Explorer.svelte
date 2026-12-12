@@ -346,6 +346,11 @@
 
   function click(n: ExNode, e: MouseEvent) {
     focus = nodes.indexOf(n);
+    // Redis database nodes open the key browser even when the disclosure icon is clicked.
+    if (n.kind === 'database' && caps.results === 'keys') {
+      void activate(n);
+      return;
+    }
     if ((e.target as HTMLElement).closest('.ex-chev')) {
       if (n.expandable) void toggle(n);
       return;
