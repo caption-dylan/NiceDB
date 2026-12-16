@@ -145,6 +145,7 @@ export class Tab {
   results = $state.raw<ResultSet[]>([]);
   activeResult = $state(0);
   runId = $state<string | null>(null);
+  preparing = $state(false);
   finished = $state.raw<{ elapsed: number; cancelled: boolean } | null>(null);
   failure = $state<string | null>(null);
   erFocus = $state<string | null>(null);
@@ -724,18 +725,29 @@ export function rerunDropped(tab: Tab) {
 export async function run(tab: Tab, scope: RunScope, dryRun = false, keepGoing = prefs.value.editor.continue_on_error) {
   if (tab.results.some((r) => r.queryChanged || r.queryApplying)) { showToast(m.query_update_pending(), null, 'error'); return; }
   const s = sessionOf(tab);
-  if (!s || tab.running) return;
-  if (!(await revive(s))) return;
-  const params = s.info.caps.params ? await paramsForRun(tab.id, tab.text, sqlOf(s.info), scope, dryRun).catch(() => null) : null;
-  if (params === false) return;
-  dryRun &&= s.info.caps.transactions;
-  tab.lastScope = scope;
-  tab.dropped = null;
-  tab.dry = dryRun;
-  tab.notice = null;
-  tab.effects = dryRun ? await effectsOf(s, tab.text, scope) : [];
-  const runId = crypto.randomUUID();
-  tab.runId = runId;
+  if (!s || tab.running || tab.preparing) return;
+  // Reconnect, parameter resolution and dry-run inspection are part of the
+  // same request. Guard them before the first await, not only api.run.
+  tab.preparing = true;
+  let params: Awaited<ReturnType<typeof paramsForRun>> = null;
+  let runId: string;
+  try {
+    if (!(await revive(s))) return;
+    params = s.info.caps.params ? await paramsForRun(tab.id, tab.text, sqlOf(s.info), scope, dryRun).catch(() => null) : null;
+    if (params === false) return;
+    dryRun &&= s.info.caps.transactions;
+    const effects = dryRun ? await effectsOf(s, tab.text, scope) : [];
+    if (!workspace.tabs.includes(tab) || sessionOf(tab) !== s || tab.running) return;
+    tab.lastScope = scope;
+    tab.dropped = null;
+    tab.dry = dryRun;
+    tab.notice = null;
+    tab.effects = effects;
+    runId = crypto.randomUUID();
+    tab.runId = runId;
+  } finally {
+    tab.preparing = false;
+  }
   tab.results = [];
   tab.activeResult = 0;
   tab.finished = null;

@@ -1073,3 +1073,18 @@ h3,
     display: none;
   }
 }
+
+/* Stable hit targets: keep hover/press feedback in color and shadow rather
+   than translating the control under a stationary pointer in WebView. */
+[data-style] .toolbar :is(.btn, .icon-btn):not(:disabled):is(:hover, :active),
+[data-style] .conn-list :is(.conn-main, .ex-row):active {
+  transform: none;
+}
+.toolbar :is(.btn, .icon-btn) > :is(svg, kbd) {
+  pointer-events: none;
+}
+.conn-list :is(.conn-main, .ex-row) {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}

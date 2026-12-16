@@ -67,7 +67,7 @@
   const openNote = (id: string) => (remaining(id) > 0 ? m.tab_unlocked_timed({ time: clock(remaining(id)) }) : m.guard_open());
   const tabNote = (t: Tab) => {
     const open = tabOpen(t);
-    return [t.title, t.file?.path, multi(t) && databaseOf(t), t.running && m.tab_running(), tabEdits(t) && m.tab_dirty(), t.unsaved && m.file_unsaved(), tabTx(t) && m.tx_open(), tabProd(t) && m.env_production(), open && openNote(open)].filter(Boolean).join(' · ');
+    return [t.title, t.file?.path, multi(t) && databaseOf(t), (t.running || t.preparing) && m.tab_running(), tabEdits(t) && m.tab_dirty(), t.unsaved && m.file_unsaved(), tabTx(t) && m.tx_open(), tabProd(t) && m.env_production(), open && openNote(open)].filter(Boolean).join(' · ');
   };
 
   const sideHistory = $derived(workspace.historyOpen && tab?.view === 'query' && !design && !panel.open);
@@ -212,6 +212,12 @@
   });
   const spots = $derived(tab ? paramsOf(tab.id).slots.flatMap((s) => s.spots.map((x) => [x.from, x.to] as const)) : []);
 
+  // Keep the editor selection/caret while clicking a query action. Execute
+  // only on click (or keyboard activation), never on pointerdown.
+  function keepEditorFocus(e: MouseEvent) {
+    if (e.button === 0) e.preventDefault();
+  }
+
   function runFromParams(t: Tab) {
     const pending = paramsOf(t.id).pending;
     if (pending) void run(t, pending.scope, pending.dry);
@@ -324,7 +330,7 @@
   <div class="tabs" role="tablist" aria-label={m.tabs_label()} bind:this={tabBar} onwheel={tabWheel}>
     {#each workspace.tabs as t (t.id)}
       {@const open = tabOpen(t)}
-      <div class="tab" class:active={t.id === workspace.active} class:busy={t.running} class:prod={tabProd(t)} class:unlocked={!!open} class:dirty={tabEdits(t) || tabTx(t) || t.unsaved} onclick={(e) => clickTabSurface(e, t)} oncontextmenu={(e) => tabMenu(e, t)} onmousedown={(e) => e.button === 1 && e.preventDefault()} onauxclick={(e) => e.button === 1 && void closeTab(t.id)} role="none">
+      <div class="tab" class:active={t.id === workspace.active} class:busy={t.running || t.preparing} class:prod={tabProd(t)} class:unlocked={!!open} class:dirty={tabEdits(t) || tabTx(t) || t.unsaved} onclick={(e) => clickTabSurface(e, t)} oncontextmenu={(e) => tabMenu(e, t)} onmousedown={(e) => e.button === 1 && e.preventDefault()} onauxclick={(e) => e.button === 1 && void closeTab(t.id)} role="none">
         {#if tintOf(t)}<span class="tab-tint" data-tint={tintOf(t)} aria-hidden="true"></span>{/if}
         {#if renaming === t.id}
           <input class="tab-rename" value={t.title} aria-label={m.tab_rename()} use:autoselect onkeydown={(e) => renameKey(e, t)} onblur={(e) => commitRename(e.currentTarget, t)} />
@@ -379,26 +385,26 @@
           {m.run_cancel()} <kbd>Esc</kbd>
         </button>
       {:else}
-        <button class="btn primary" type="button" onclick={() => editor && void run(tab, editor.runScope(false))}>
+        <button class="btn primary" type="button" disabled={!editor || tab.preparing} aria-busy={tab.preparing} onmousedown={keepEditorFocus} onclick={() => editor && void run(tab, editor.runScope(false))}>
           <Play size={13} strokeWidth={2} aria-hidden="true" />
           {m.run_statement()} <kbd>Ctrl ↵</kbd>
         </button>
-        <button class="btn" type="button" onclick={() => editor && void run(tab, editor.runScope(true))}>{m.run_script()} <kbd>⇧ Ctrl ↵</kbd></button>
+        <button class="btn" type="button" disabled={!editor || tab.preparing} aria-busy={tab.preparing} onmousedown={keepEditorFocus} onclick={() => editor && void run(tab, editor.runScope(true))}>{m.run_script()} <kbd>⇧ Ctrl ↵</kbd></button>
         {#if session.info.caps.explain}
-        <button class="btn compactable" type="button" data-tip={m.plan_explain_hint()} aria-label={m.plan_explain()} onclick={() => explainHere(tab)}>
+        <button class="btn compactable" type="button" disabled={!editor || tab.preparing} onmousedown={keepEditorFocus} data-tip={m.plan_explain_hint()} aria-label={m.plan_explain()} onclick={() => explainHere(tab)}>
           <Route size={13} strokeWidth={1.8} aria-hidden="true" />
           {m.plan_explain()}
         </button>
         {/if}
         {#if session.info.caps.transactions}
-        <button class="btn compactable dry-run" type="button" data-tip={currentBindings().dry_run ? `${m.tx_dry_hint()} · ${keys(currentBindings().dry_run)}` : m.tx_dry_hint()} aria-label={m.tx_dry()} onclick={() => editor && void run(tab, editor.runScope(false), true)}>
+        <button class="btn compactable dry-run" type="button" disabled={!editor || tab.preparing} onmousedown={keepEditorFocus} data-tip={currentBindings().dry_run ? `${m.tx_dry_hint()} · ${keys(currentBindings().dry_run)}` : m.tx_dry_hint()} aria-label={m.tx_dry()} onclick={() => editor && void run(tab, editor.runScope(false), true)}>
           <FlaskConical size={13} strokeWidth={1.8} aria-hidden="true" />
           {m.tx_dry()}
         </button>
         {/if}
       {/if}
       {#if tab.view === 'query' && !design}
-        <button class="btn ghost" type="button" data-tip={m.run_format()} onclick={() => editor?.format()}>
+        <button class="btn ghost" type="button" onmousedown={keepEditorFocus} data-tip={m.run_format()} onclick={() => editor?.format()}>
           <Wand size={13} strokeWidth={1.8} aria-hidden="true" />
           {m.run_format()}
         </button>

@@ -605,8 +605,11 @@
 }
 [data-style='listino'] .tab.active {
   color: var(--l-ink);
-  background: var(--l-panel);
-  box-shadow: inset 0 2px 0 var(--l-acc), inset -1px 0 0 var(--l-line), 0 1px 0 var(--l-panel);
+  background: color-mix(in srgb, var(--l-acc) 17%, var(--l-panel));
+  box-shadow: inset 0 3px 0 var(--l-acc), inset 1px 0 0 var(--l-acc), inset -1px 0 0 var(--l-acc);
+}
+[data-style='listino'] .tab.active button[role='tab'] {
+  font-weight: 700;
 }
 [data-style='listino'] .tab.busy button[role='tab']::after {
   color: var(--l-amber);

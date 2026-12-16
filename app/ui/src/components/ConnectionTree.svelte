@@ -30,7 +30,7 @@
   const driverOf = (p: ConnectionProfile) => markOf(p.target, sessionFor(p.id)?.info.edition?.flavor);
 
   let list = $state<HTMLDivElement>();
-  let press: { node: TreeNode; label: string; x: number; y: number; id: number } | null = null;
+  let press: { node: TreeNode; label: string; x: number; y: number; id: number; at: number } | null = null;
   let drag = $state<{ node: TreeNode; label: string; x: number; y: number } | null>(null);
   let drop = $state<Drop | null>(null);
   let suppressClick = false;
@@ -38,6 +38,10 @@
 
   const zoom = () => Number.parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
   const INDEX_END = 100_000;
+  const DRAG_HOLD_MS = 180;
+  const DRAG_DISTANCE_PX = 16;
+
+  $effect(() => () => endDrag());
 
   function parentOf(node: TreeNode): string | null {
     if (node.kind === 'folder') return org.folders.find((f) => f.id === node.id)?.parent ?? null;
@@ -171,8 +175,9 @@
   }
 
   function pointerdown(e: PointerEvent, r: Row) {
-    if (e.button !== 0 || (e.ctrlKey && /Mac|iPhone|iPad/.test(navigator.platform)) || orgUi.renaming || !(e.target as HTMLElement).closest('.conn-name')) return;
-    press = { node: nodeOf(r), label: labelOf(r), x: e.clientX, y: e.clientY, id: e.pointerId };
+    if (!e.isPrimary || e.button !== 0 || (e.ctrlKey && /Mac|iPhone|iPad/.test(navigator.platform)) || orgUi.renaming || !(e.target as HTMLElement).closest('.conn-name')) return;
+    if (press) endDrag();
+    press = { node: nodeOf(r), label: labelOf(r), x: e.clientX, y: e.clientY, id: e.pointerId, at: e.timeStamp };
     window.addEventListener('pointermove', pointermove);
     window.addEventListener('pointerup', pointerup);
     window.addEventListener('pointercancel', cancelPointer);
@@ -201,8 +206,19 @@
 
   function pointermove(e: PointerEvent) {
     if (!press || e.pointerId !== press.id) return;
+    if (!(e.buttons & 1)) {
+      endDrag();
+      return;
+    }
     if (!drag) {
-      if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < 12) return;
+      const distance = Math.hypot(e.clientX - press.x, e.clientY - press.y);
+      if (distance < DRAG_DISTANCE_PX) return;
+      // Fast movement during a normal click must never arm a reorder.
+      // Hold the name briefly, then move deliberately to begin dragging.
+      if (e.timeStamp - press.at < DRAG_HOLD_MS) {
+        endDrag();
+        return;
+      }
       drag = { node: press.node, label: press.label, x: e.clientX, y: e.clientY };
       document.body.classList.add('tree-dragging');
     }
