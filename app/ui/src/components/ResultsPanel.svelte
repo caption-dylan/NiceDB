@@ -104,6 +104,10 @@
   const changed = $derived(current?.queryChanged ?? 0);
   const applying = $derived(current?.queryApplying ?? false);
   const lock = () => applying || tab.running ? m.data_applying() : source?.info.environment === 'production' && !writesOpen(source.info.session_id) ? m.data_ro_locked() : target ? null : m.data_ro_nokey();
+  function pending() {
+    if (!target || !current) return null;
+    return current.queryPending ??= new Pending({ table: { namespace: target.namespace, name: target.name }, columns: target.fields.map((f) => f.name), types: target.fields.map((f) => f.type_name), key: target.keys });
+  }
   function stage(r: number, c: number, value: string | null): boolean {
     if (!target || !current || lock()) return false;
     const row = current.rows[r];
@@ -111,23 +115,31 @@
     if (!row || !col || target.keys.some((k) => row[k] == null)) return false;
     if (value === null && !col.nullable) { flash(m.data_not_null({ column: col.name })); return false; }
     if (value !== null && isBinaryType(col.type_name) && !isHex(value)) { flash(m.data_bad_hex({ column: col.name })); return false; }
-    const changes = current.queryPending ?? new Pending({ table: { namespace: target.namespace, name: target.name }, columns: target.fields.map((f) => f.name), types: target.fields.map((f) => f.type_name), key: target.keys });
+    const changes = pending();
+    if (!changes || changes.rowState(row) === 'deleted') return false;
     changes.set(row, c, value);
-    current.queryPending = changes;
     current.queryEditRev++;
     return true;
   }
   const edit: GridEdit = {
-    updatesOnly: true,
     lock,
     cell(r, c) { void current?.queryEditRev; const row = current?.rows[r]; return row && current?.queryPending ? current.queryPending.cell(row, c) : null; },
     row(r) { void current?.queryEditRev; const row = current?.rows[r]; const state = row && current?.queryPending?.rowState(row); return state ? { state, n: null, mark: null, note: null } : null; },
     applied() { return false; },
     label(r) { return String(r + 1); },
-    start(r) { const row = current?.rows[r]; return !!target && !!row && !lock() && target.keys.every((k) => row[k] != null); },
+    start(r) { const row = current?.rows[r]; return !!target && !!row && !lock() && target.keys.every((k) => row[k] != null) && current?.queryPending?.rowState(row) !== 'deleted'; },
     commit: stage,
     setNull(r,c) { stage(r,c,null); },
-    toggleDelete() {},
+    toggleDelete(r0, r1) {
+      if (!target || !current || lock()) return;
+      const keys = target.keys;
+      const rows = current.rows.slice(r0, r1 + 1);
+      if (!rows.length || rows.some((row) => keys.some((k) => row[k] == null))) return;
+      const changes = pending();
+      if (!changes) return;
+      for (const row of rows) changes.toggleDelete(row);
+      current.queryEditRev++;
+    },
     focus() {},
   };
   const update = $derived.by(() => {

@@ -124,17 +124,24 @@ pub async fn connect(
         .join(", ");
     let supported = conn
         .rows(
-            &format!("SELECT name FROM system.settings WHERE name IN ({names})"),
+            &format!("SELECT name, value FROM system.settings WHERE name IN ({names}, 'readonly')"),
             true,
         )
         .await?;
+    // readonly=1 forbids changing even output settings. Keep the server's
+    // defaults in that mode; JSON numbers are parsed without losing precision.
+    let settings_locked = supported.iter().any(|row| {
+        row.first().and_then(Option::as_deref) == Some("readonly")
+            && row.get(1).and_then(Option::as_deref) == Some("1")
+    });
     conn.format_settings = FORMAT_SETTINGS
         .iter()
         .copied()
         .filter(|(name, _)| {
-            supported
-                .iter()
-                .any(|row| row.first().and_then(Option::as_deref) == Some(*name))
+            !settings_locked
+                && supported
+                    .iter()
+                    .any(|row| row.first().and_then(Option::as_deref) == Some(*name))
         })
         .collect();
     Ok(conn)

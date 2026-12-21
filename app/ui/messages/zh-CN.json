@@ -3433,7 +3433,7 @@
   "settings_query_excluded_saved": "全局配置已保存",
   "settings_query_excluded_hint": "使用逗号或空格分隔字段名，适用于所有连接的表右键「查询（排除指定字段）」。点击保存生效；清空后保存可取消排除。",
   "query_update_stale": "数据已变化或无法唯一定位，请刷新查询后重试。",
-  "query_update_done": "查询结果更新成功。",
+  "query_update_done": "查询结果更改已应用。",
   "query_update_discard": "放弃修改",
   "query_update_pending": "请先应用或放弃查询结果中未保存的修改。"
 }

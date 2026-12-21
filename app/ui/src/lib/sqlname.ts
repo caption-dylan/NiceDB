@@ -7,8 +7,8 @@ export type RelationalDialect = Exclude<Dialect, NativeDialect>;
 const NATIVE: readonly Dialect[] = ['cql', 'partiql', 'opensearch', 'elasticsearch'];
 export const isRelational = (d: Dialect): d is RelationalDialect => !NATIVE.includes(d);
 
-export function quoteName(d: Dialect, name: string): string {
-  if (!needsQuote(name, d)) return name;
+export function quoteName(d: Dialect, name: string, force = false): string {
+  if (!force && !needsQuote(name, d)) return name;
   if (d === 'mssql') return `[${name.replaceAll(']', ']]')}]`;
   const q = d === 'mysql' || d === 'clickhouse' || d === 'opensearch' || d === 'ansi_backtick' ? '`' : '"';
   const body = d === 'clickhouse' ? name.replaceAll('\\', '\\\\') : name;

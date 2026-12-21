@@ -548,6 +548,8 @@ impl Core {
             return Err(CoreError::TransactionOpen);
         }
         self.admit(&session, Access::Write { confirm }).await?;
+        let complete = complete_deletes(&session, set).await?;
+        let set = &complete;
         let conn = session.conn.as_ref();
         let canceller = conn.canceller();
         let limit = self.timeout_for(session.environment());
@@ -644,6 +646,99 @@ impl Core {
     }
 }
 
+// A query can project only part of a row. Snapshot missing delete fields in one
+// bound read so optimistic guards and the audit inverse retain the entire row.
+async fn complete_deletes(session: &Session, set: &ChangeSet) -> Result<ChangeSet> {
+    let mut complete = set.clone();
+    if !set
+        .changes
+        .iter()
+        .any(|c| matches!(c, Change::Delete { .. }))
+    {
+        return Ok(complete);
+    }
+    let relation = session
+        .conn
+        .relation(&set.table.namespace, &set.table.name)
+        .await?
+        .ok_or(CoreError::NoKey)?;
+    let types: Vec<ColumnType> = relation
+        .columns
+        .iter()
+        .map(|c| ColumnType {
+            name: c.name.clone(),
+            type_name: c.type_name.clone(),
+        })
+        .collect();
+    let partial = |original: &[Field]| {
+        types
+            .iter()
+            .any(|c| !original.iter().any(|f| f.column == c.name))
+    };
+    let keys: Vec<Vec<Field>> = set
+        .changes
+        .iter()
+        .filter_map(|c| match c {
+            Change::Delete { key, original } if partial(original) => Some(key.clone()),
+            _ => None,
+        })
+        .collect();
+    if keys.is_empty() {
+        return Ok(complete);
+    }
+    let bound = nd_sql::select_keys(session.conn.sql()?, &set.table, &types, &keys);
+    let (rows, _) = timed(
+        collect(session.conn.as_ref(), &bound.sql, Some(&bound.params)),
+        Some(PICK_LIMIT),
+        &session.conn.canceller(),
+    )
+    .await?;
+    complete.columns = types.clone();
+    for change in &mut complete.changes {
+        if let Change::Delete { key, original } = change
+            && partial(original)
+        {
+            *original = full_delete_row(&types, &rows, key, original).ok_or_else(|| {
+                DriverError::query(
+                    "The selected row changed or is not unique. Refresh the query before deleting.",
+                )
+            })?;
+        }
+    }
+    Ok(complete)
+}
+
+fn full_delete_row(
+    types: &[ColumnType],
+    rows: &[Row],
+    key: &[Field],
+    original: &[Field],
+) -> Option<Vec<Field>> {
+    let matches = |row: &&Row| {
+        key.iter().chain(original).all(|f| {
+            types
+                .iter()
+                .position(|c| c.name == f.column)
+                .is_some_and(|i| row.get(i) == Some(&f.value))
+        })
+    };
+    let mut found = rows.iter().filter(matches);
+    let row = found.next()?;
+    if found.next().is_some() || row.len() != types.len() {
+        return None;
+    }
+    Some(
+        types
+            .iter()
+            .zip(row)
+            .map(|(c, value)| Field {
+                column: c.name.clone(),
+                value: value.clone(),
+            })
+            .collect(),
+    )
+}
+
 async fn commit_alone(
     conn: &dyn nd_driver::Connection,
     outcome: Option<ApplyOutcome>,
@@ -684,5 +779,109 @@ fn savepoint(dialect: nd_sql::Dialect) -> Option<[&'static str; 3]> {
             "ROLLBACK TO SAVEPOINT nd_apply",
             "RELEASE SAVEPOINT nd_apply",
         ]),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn partial_delete_keeps_full_original_for_undo() {
+        let types: Vec<ColumnType> = ["tenant", "id", "name", "note"]
+            .into_iter()
+            .map(|name| ColumnType {
+                name: name.into(),
+                type_name: "TEXT".into(),
+            })
+            .collect();
+        let row = vec![
+            Some("1".into()),
+            Some("2".into()),
+            Some("before".into()),
+            None,
+        ];
+        let key = vec![
+            Field {
+                column: "tenant".into(),
+                value: Some("1".into()),
+            },
+            Field {
+                column: "id".into(),
+                value: Some("2".into()),
+            },
+        ];
+        let original = vec![Field {
+            column: "name".into(),
+            value: Some("before".into()),
+        }];
+        let full = full_delete_row(&types, std::slice::from_ref(&row), &key, &original).unwrap();
+        assert_eq!(full.len(), 4);
+        assert_eq!(full[3].value, None);
+        let set = ChangeSet {
+            table: TableRef {
+                namespace: "main".into(),
+                name: "items".into(),
+            },
+            columns: types.clone(),
+            changes: vec![Change::Delete {
+                key: key.clone(),
+                original: full.clone(),
+            }],
+        };
+        assert_eq!(set.inverse().changes, vec![Change::Insert { values: full }]);
+        let db = rusqlite::Connection::open_in_memory().unwrap();
+        db.execute_batch("CREATE TABLE items (tenant TEXT, id TEXT, name TEXT, note TEXT, PRIMARY KEY (tenant, id));
+            INSERT INTO items VALUES ('1', '2', 'before', NULL), ('9', '2', 'other tenant', 'keep');").unwrap();
+        let delete = nd_sql::change(
+            nd_sql::Dialect::Sqlite,
+            &set.table,
+            &set.columns,
+            &set.changes[0],
+        );
+        assert_eq!(
+            db.execute(&delete.sql, rusqlite::params_from_iter(&delete.params))
+                .unwrap(),
+            1
+        );
+        assert_eq!(
+            db.query_row("SELECT note FROM items WHERE tenant = '9'", [], |r| r
+                .get::<_, String>(0))
+                .unwrap(),
+            "keep"
+        );
+        let inverse = set.inverse();
+        let insert = nd_sql::change(
+            nd_sql::Dialect::Sqlite,
+            &inverse.table,
+            &inverse.columns,
+            &inverse.changes[0],
+        );
+        assert_eq!(
+            db.execute(&insert.sql, rusqlite::params_from_iter(&insert.params))
+                .unwrap(),
+            1
+        );
+        assert_eq!(
+            db.query_row("SELECT name, note FROM items WHERE tenant = '1'", [], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?))
+            })
+            .unwrap(),
+            ("before".into(), None)
+        );
+        db.execute("UPDATE items SET name = 'changed' WHERE tenant = '1'", [])
+            .unwrap();
+        assert_eq!(
+            db.execute(&delete.sql, rusqlite::params_from_iter(&delete.params))
+                .unwrap(),
+            0
+        );
+        assert!(full_delete_row(&types, &[row.clone(), row.clone()], &key, &original).is_none());
+        let mut changed = row.clone();
+        changed[2] = Some("changed".into());
+        assert!(full_delete_row(&types, &[changed], &key, &original).is_none());
+        let mut other = row;
+        other[0] = Some("9".into());
+        assert!(full_delete_row(&types, &[other], &key, &original).is_none());
     }
 }

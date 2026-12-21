@@ -217,7 +217,7 @@ export function relationMenu(ctx: RelationMenuContext, n: ExNode): MenuEntry[] {
   return [
     { label: m.tree_open_data(), icon: ICON.openData, hint: m.tree_dblclick(), run: () => ctx.act.openData(p) },
     { label: m.tree_new_query(), icon: ICON.newQuery, run: () => ctx.act.query(database, select) },
-    !!rel?.columns.length && { label: m.tree_query_excluded(), icon: ICON.newQuery, disabled: !included.length, run: () => ctx.act.query(database, limitedSql(ctx.dialect, included.map((c) => quoteName(ctx.dialect, c.name)).join(', '), `FROM ${qualifiedName(ctx.dialect, ns, name, database)}`)) },
+    !!rel?.columns.length && { label: m.tree_query_excluded(), icon: ICON.newQuery, disabled: !included.length, run: () => ctx.act.query(database, limitedSql(ctx.dialect, included.map((c) => quoteName(ctx.dialect, c.name, true)).join(', '), `FROM ${qualifiedName(ctx.dialect, ns, name, database)}`)) },
     caps.er && { label: m.tree_show_er(), icon: ICON.er, run: () => ctx.act.er(p) },
     showDdl,
     !view && caps.editable && { label: m.dz_edit_table_dots(), icon: ICON.design, run: () => void openDesigner(ctx.connectionId, database, ns, name) },

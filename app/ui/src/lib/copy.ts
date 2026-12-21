@@ -14,10 +14,10 @@ export interface UpdateRow {
 export function renderUpdates(columns: readonly Column[], rows: readonly UpdateRow[], table: string, keys: readonly number[], dialect: Dialect): string {
   if (!keys.length || !rows.length || keys.some((key) => !columns[key]) || rows.some((row) => !row.columns.length || row.columns.some((i) => !columns[i]) || keys.some((key) => row.original[key] == null))) return '';
   return rows.map((row) => {
-    const set = row.columns.map((i, at) => `${quoteName(dialect, columns[i]!.name)} = ${sqlValue(dialect, row.values[at] ?? null, columns[i]!.type_name ?? null)}`);
+    const set = row.columns.map((i, at) => `${quoteName(dialect, columns[i]!.name, true)} = ${sqlValue(dialect, row.values[at] ?? null, columns[i]!.type_name ?? null)}`);
     const where = keys.map((i) => {
       const value = row.original[i] ?? null;
-      const column = quoteName(dialect, columns[i]!.name);
+      const column = quoteName(dialect, columns[i]!.name, true);
       return value === null ? `${column} IS NULL` : `${column} = ${sqlValue(dialect, value, columns[i]!.type_name ?? null)}`;
     });
     const head = dialect === 'clickhouse' ? `ALTER TABLE ${table} UPDATE` : `UPDATE ${table} SET`;
@@ -137,7 +137,7 @@ export function render(format: CopyFormat, columns: readonly Column[], rows: rea
       const doc = (r: readonly Cell[], key = (k: string) => k) => Object.fromEntries(columns.map((c, i) => [key(c.name), docValue(r[i] ?? null, c.type_name ?? null)]));
       if (d === 'cql') return rows.map((r) => `INSERT INTO ${table} JSON ${partiqlString(JSON.stringify(doc(r, cqlJsonKey)))};`).join('\n');
       if (d === 'partiql') return rows.map((r) => `INSERT INTO ${table} VALUE ${partiqlValue(doc(r))};`).join('\n');
-      const cols = columns.map((c) => quoteName(d, c.name)).join(', ');
+      const cols = columns.map((c) => quoteName(d, c.name, true)).join(', ');
       return rows.map((r) => `INSERT INTO ${table} (${cols}) VALUES (${columns.map((c, i) => sqlValue(d, r[i] ?? null, c.type_name ?? null)).join(', ')});`).join('\n');
     }
   }
