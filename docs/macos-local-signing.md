@@ -123,6 +123,63 @@ because the binary changed, but self-signed apps without a Team ID may still
 have build-specific CDHash partitions. The normal build does not modify ACLs,
 trust settings or credentials. Use the opt-in authorization workflow below.
 
+## Developer ID signing and Apple notarization
+
+For public macOS distribution, use an Apple **Developer ID Application** certificate
+(not the self-signed `NiceDB Local Signing` certificate). The release script
+automatically selects a unique Developer ID Application identity when one is
+installed and uses the `AC_NOTARY` notarytool Keychain profile by default:
+
+```sh
+bash scripts/build-macos.sh --release
+```
+
+The same flow is available with the default fast build:
+
+```sh
+bash scripts/build-macos.sh
+```
+
+The script verifies the signing identity and notarytool profile before building.
+It signs the app through Tauri with the selected identity, submits the app for
+notarization, staples and validates the ticket, then creates a DMG containing
+the stapled app. The DMG is separately signed, submitted to Apple, stapled,
+validated with Gatekeeper and checked with `hdiutil verify`.
+
+To use a different certificate or notary profile:
+
+```sh
+bash scripts/build-macos.sh --release \
+  --identity "<40-character Developer ID Application certificate hash>" \
+  --notary-profile "AC_NOTARY"
+```
+
+The notary profile must already exist in the login Keychain. For example, create
+it once with App Store Connect API credentials:
+
+```sh
+xcrun notarytool store-credentials "AC_NOTARY" \
+  --key "<ASC API key ID>" \
+  --issuer "<ASC issuer UUID>" \
+  --keychain "<path to AuthKey_XXXXXXXXXX.p8>"
+```
+
+Do not put API private keys, passwords or certificates in the repository or
+pass secrets as command-line arguments. Prefer the Keychain profile and keep
+the downloaded `.p8` file private and backed up securely.
+
+If only the local self-signed NiceDB identity is installed, the script retains
+that local signing workflow and prints a warning that Apple notarization is
+skipped; self-signed certificates cannot be used for Developer ID notarization.
+Use `--no-notarize` to explicitly build a signed but non-notarized app, or
+`--unsigned` for an ad-hoc build. `--identity` can also select the intended
+certificate when multiple signing identities are installed.
+
+A notarization rejection stops the release script and preserves the notarization
+log in its temporary working directory only for the duration of the run; inspect
+the reported output and resolve Apple's issue before distributing the DMG.
+The script does not upload credentials or modify the Keychain profile.
+
 ## Batch authorization for existing login-keychain credentials
 
 After installing the persistently signed app at its usual path, quit NiceDB
