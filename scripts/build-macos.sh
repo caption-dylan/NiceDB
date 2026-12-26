@@ -135,7 +135,7 @@ if [[ "${ND_NOTARIZE:-false}" == true ]]; then
     ditto "$APP" "$work/dmg/NiceDB.app"
     ln -s /Applications "$work/dmg/Applications"
     hdiutil create -volname "NiceDB" -srcfolder "$work/dmg" -format UDZO "$work/NiceDB-notarized.dmg"
-    codesign --force --timestamp --options runtime --sign "$APPLE_SIGNING_IDENTITY" "$work/NiceDB-notarized.dmg"
+    codesign --force --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$work/NiceDB-notarized.dmg"
     submit_notary "$work/NiceDB-notarized.dmg" 'NiceDB.dmg'
     xcrun stapler staple "$work/NiceDB-notarized.dmg"
     xcrun stapler validate "$work/NiceDB-notarized.dmg"
