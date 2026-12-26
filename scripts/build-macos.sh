@@ -187,7 +187,7 @@ ln -s /Applications "$work/dmg/Applications"
 # Explicitly reserve 50% headroom plus 1 GiB inside the temporary image volume.
 app_size_mb="$(( (app_bytes + 1048575) / 1048576 ))"
 dmg_size_mb="$(( app_size_mb + app_size_mb / 2 + 1024 ))"
-printf 'Creating DMG with temporary filesystem capacity: %s MiB.\\n' "$dmg_size_mb"
+printf 'Creating DMG with temporary filesystem capacity: %s MiB.\n' "$dmg_size_mb"
 hdiutil create -size "${dmg_size_mb}m" -volname "NiceDB" -srcfolder "$work/dmg" -format UDZO "$work/NiceDB.dmg"
 if [[ "$APPLE_SIGNING_IDENTITY" != "-" ]]; then
     codesign --force --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$work/NiceDB.dmg"
