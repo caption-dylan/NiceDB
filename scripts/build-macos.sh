@@ -76,8 +76,39 @@ elif [[ -z "${APPLE_SIGNING_IDENTITY:-}" ]]; then
         die 'Unable to list signing identities.'
     developer_ids="$(awk '$2 ~ /^[[:xdigit:]]+$/ && length($2) == 40 && /"Developer ID Application:/ {print $2}' <<<"$identities")"
     if [[ -n "$developer_ids" ]]; then
-        [[ "$developer_ids" != *
-
+        [[ "$developer_ids" != *$'\n'* ]] || die 'Multiple Developer ID Application identities found. Set APPLE_SIGNING_IDENTITY explicitly.'
+        APPLE_SIGNING_IDENTITY="$developer_ids"
+    else
+        local_ids="$(awk '$2 ~ /^[[:xdigit:]]+$/ && length($2) == 40 && /"NiceDB Local Signing"[[:space:]]*$/ {print $2}' <<<"$identities")"
+        [[ "$local_ids" != *$'\n'* ]] || die 'Multiple NiceDB Local Signing identities found. Set APPLE_SIGNING_IDENTITY explicitly.'
+        APPLE_SIGNING_IDENTITY="${local_ids:--}"
+    fi
+fi
+export APPLE_SIGNING_IDENTITY
+if [[ "$APPLE_SIGNING_IDENTITY" == "-" ]]; then
+    [[ "$authorize" == false ]] || die '--authorize requires a persistent signing certificate.'
+    [[ "$notarize" == false ]] || printf '\nWarning: no Developer ID identity found; Apple notarization is skipped for this ad-hoc build.\n' >&2
+    printf 'See docs/macos-local-signing.md to configure a persistent local identity.\n' >&2
+    export ND_NOTARIZE=false
+else
+    identity_details="$(security find-identity -v -p codesigning | grep -F -- "$APPLE_SIGNING_IDENTITY" || true)"
+    [[ -n "$identity_details" ]] || die "Signing identity not found: $APPLE_SIGNING_IDENTITY"
+    printf '\nUsing signing identity: %s\n' "$APPLE_SIGNING_IDENTITY"
+    if grep -q 'Developer ID Application:' <<<"$identity_details"; then
+        if [[ "$notarize" == true ]]; then
+            [[ -n "$notary_profile" ]] || die 'Set NOTARY_PROFILE or pass --notary-profile.'
+            xcrun notarytool history --keychain-profile "$notary_profile" >/dev/null ||
+                die "Cannot access notarytool profile: $notary_profile"
+            export ND_NOTARIZE=true ND_NOTARY_PROFILE="$notary_profile"
+            printf 'Apple notarization enabled (Keychain profile: %s).\n' "$notary_profile"
+        else
+            export ND_NOTARIZE=false
+        fi
+    else
+        [[ "$notarize" == false ]] || printf 'Warning: selected identity is not a Developer ID Application certificate; notarization is skipped.\n' >&2
+        export ND_NOTARIZE=false
+    fi
+fi
 # Scope faster settings to local macOS packaging; do not change the upstream
 # Cargo release profile or cross-platform release builds.
 if [[ "$mode" == fast ]]; then
