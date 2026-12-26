@@ -184,7 +184,9 @@ cp -cR "$APP" "$work/dmg/NiceDB.app" ||
     die 'Unable to create an APFS clone for DMG staging. Ensure the build volume is APFS and has sufficient free space.'
 ln -s /Applications "$work/dmg/Applications"
 hdiutil create -volname "NiceDB" -srcfolder "$work/dmg" -format UDZO "$work/NiceDB.dmg"
-codesign --force --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$work/NiceDB.dmg"
+if [[ "$APPLE_SIGNING_IDENTITY" != "-" ]]; then
+    codesign --force --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$work/NiceDB.dmg"
+fi
 
 if [[ "${ND_NOTARIZE:-false}" == true ]]; then
     submit_notary "$work/NiceDB.dmg" 'NiceDB.dmg'
