@@ -124,9 +124,9 @@ printf '\nBuilding the interface...\n'
 cd "$ROOT/app/ui"
 ./node_modules/.bin/vite build
 
-printf '\nBuilding macOS application and DMG...\n'
+printf '\nBuilding macOS application (DMG will be created after signing)...\n'
 cd "$ROOT/app/src-tauri"
-../ui/node_modules/.bin/tauri build --bundles app,dmg \
+../ui/node_modules/.bin/tauri build --bundles app \
     --config '{"build":{"beforeBuildCommand":""},"bundle":{"active":true,"category":"DeveloperTool"}}'
 
 APP="$CARGO_TARGET_DIR/release/bundle/macos/NiceDB.app"
@@ -135,47 +135,71 @@ printf '\nApplication signing requirement:\n'
 codesign -d -r- "$APP"
 
 DMG_DIR="$CARGO_TARGET_DIR/release/bundle/dmg"
-if [[ "${ND_NOTARIZE:-false}" == true ]]; then
-    command -v ditto >/dev/null 2>&1 || die 'ditto is required for notarization.'
-    command -v hdiutil >/dev/null 2>&1 || die 'hdiutil is required for DMG packaging.'
-    command -v xcrun >/dev/null 2>&1 || die 'Xcode command line tools are required for notarization.'
-    shopt -s nullglob
-    dmg_files=("$DMG_DIR"/*.dmg)
-    shopt -u nullglob
-    [[ ${#dmg_files[@]} -eq 1 ]] || die "Expected exactly one Tauri DMG in $DMG_DIR."
-    DMG="${dmg_files[0]}"
-    work="$(mktemp -d "$CARGO_TARGET_DIR/.nicedb-notary.XXXXXXXX")"
-    trap 'rm -rf "$work"' EXIT
-    submit_notary() {
-        local artifact="$1" label="$2"
-        printf '\nSubmitting %s for Apple notarization...\n' "$label"
-        xcrun notarytool submit "$artifact" --keychain-profile "$ND_NOTARY_PROFILE" --wait --output-format json > "$work/notary.json"
-        cat "$work/notary.json"
-        status="$(/usr/bin/plutil -extract status raw -o - "$work/notary.json")"
-        [[ "$status" == Accepted ]] || die "$label notarization was not accepted (status: $status)."
-    }
+mkdir -p "$DMG_DIR"
+DMG="$DMG_DIR/NiceDB.dmg"
+rm -f "$DMG"
 
-    # Notarize and staple the app first, then package that stapled app into DMG.
+command -v ditto >/dev/null 2>&1 || die 'ditto is required for DMG packaging.'
+command -v hdiutil >/dev/null 2>&1 || die 'hdiutil is required for DMG packaging.'
+command -v xcrun >/dev/null 2>&1 || die 'Xcode command line tools are required.'
+
+# Check free space before creating any temporary image. The previous Tauri
+# app,dmg flow mounted an intermediate image and copied the entire app into it,
+# then the notarization flow built a second image. Build only the .app above
+# and create exactly one final DMG here.
+app_bytes="$(du -sk "$APP" | awk '{print $1 * 1024}')"
+available_bytes="$(df -Pk "$CARGO_TARGET_DIR" | awk 'END {print $4 * 1024}')"
+required_bytes="$((app_bytes * 2 + 536870912))"
+printf '\nPackaging disk space: app %s bytes, available %s bytes.\n' "$app_bytes" "$available_bytes"
+(( available_bytes >= required_bytes )) ||
+    die "Insufficient free space for DMG packaging. Need approximately $((required_bytes / 1024 / 1024)) MiB free on the volume containing $CARGO_TARGET_DIR; free space and retry."
+
+work="$(mktemp -d "$CARGO_TARGET_DIR/.nicedb-package.XXXXXXXX")"
+trap 'rm -rf "$work"' EXIT
+
+submit_notary() {
+    local artifact="$1" label="$2" status
+    printf '\nSubmitting %s for Apple notarization...\n' "$label"
+    xcrun notarytool submit "$artifact" --keychain-profile "$ND_NOTARY_PROFILE" --wait --output-format json > "$work/notary.json"
+    cat "$work/notary.json"
+    status="$(/usr/bin/plutil -extract status raw -o - "$work/notary.json")"
+    [[ "$status" == Accepted ]] || die "$label notarization was not accepted (status: $status)."
+}
+
+if [[ "${ND_NOTARIZE:-false}" == true ]]; then
+    # Notarize and staple the app before packaging it. Remove the upload ZIP
+    # immediately after acceptance to avoid retaining a second full copy.
     ditto -c -k --sequesterRsrc --keepParent "$APP" "$work/NiceDB-notarize.zip"
     submit_notary "$work/NiceDB-notarize.zip" 'NiceDB.app'
     xcrun stapler staple "$APP"
     xcrun stapler validate "$APP"
     spctl --assess --type execute --verbose=2 "$APP"
+    rm -f "$work/NiceDB-notarize.zip"
+fi
 
-    mkdir "$work/dmg"
-    ditto "$APP" "$work/dmg/NiceDB.app"
-    ln -s /Applications "$work/dmg/Applications"
-    hdiutil create -volname "NiceDB" -srcfolder "$work/dmg" -format UDZO "$work/NiceDB-notarized.dmg"
-    codesign --force --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$work/NiceDB-notarized.dmg"
-    submit_notary "$work/NiceDB-notarized.dmg" 'NiceDB.dmg'
-    xcrun stapler staple "$work/NiceDB-notarized.dmg"
-    xcrun stapler validate "$work/NiceDB-notarized.dmg"
-    spctl --assess --type open --context context:primary-signature --verbose=2 "$work/NiceDB-notarized.dmg"
-    hdiutil verify "$work/NiceDB-notarized.dmg"
-    mv -f "$work/NiceDB-notarized.dmg" "$DMG"
-    printf '\nApple notarization and stapling completed.\n'
+# APFS clone avoids physically duplicating the full application in the DMG
+# staging directory. The staging directory is on the same volume as the app.
+mkdir "$work/dmg"
+cp -cR "$APP" "$work/dmg/NiceDB.app" ||
+    die 'Unable to create an APFS clone for DMG staging. Ensure the build volume is APFS and has sufficient free space.'
+ln -s /Applications "$work/dmg/Applications"
+hdiutil create -volname "NiceDB" -srcfolder "$work/dmg" -format UDZO "$work/NiceDB.dmg"
+codesign --force --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$work/NiceDB.dmg"
+
+if [[ "${ND_NOTARIZE:-false}" == true ]]; then
+    submit_notary "$work/NiceDB.dmg" 'NiceDB.dmg'
+    xcrun stapler staple "$work/NiceDB.dmg"
+    xcrun stapler validate "$work/NiceDB.dmg"
+    spctl --assess --type open --context context:primary-signature --verbose=2 "$work/NiceDB.dmg"
+fi
+
+hdiutil verify "$work/NiceDB.dmg"
+mv -f "$work/NiceDB.dmg" "$DMG"
+printf '\nDMG created: %s\n' "$DMG"
+if [[ "${ND_NOTARIZE:-false}" == true ]]; then
+    printf 'Apple notarization and stapling completed.\n'
 elif [[ "$APPLE_SIGNING_IDENTITY" != "-" ]]; then
-    printf '\nSigned build complete; notarization was skipped.\n'
+    printf 'Signed build complete; notarization was skipped.\n'
 fi
 
 printf '\nApplication: %s\nDMG directory: %s\n' \
